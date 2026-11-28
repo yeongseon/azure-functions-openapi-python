@@ -222,6 +222,8 @@ It executes default-branch code, never code or artifacts from the triggering run
 only `prerelease` and latest-release eligibility; #972's availability notes, upgrade range,
 credits, version, changelog and tag remain intact. Existing token permissions and secrets are
 unchanged: promotion reuses `contents: write`; it has no upload credentials or OIDC permission.
+The optional cookbook notification is non-blocking, so a dispatch outage cannot strand a
+successfully verified candidate or force another upload of immutable PyPI files.
 
 | Stage | Public outcome |
 |---|---|
