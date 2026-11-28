@@ -102,3 +102,32 @@ def test_real_swagger_bundle_rejects_key_bearing_redirects(
     # Then: transport logs and Swagger's UI must show fail-closed behavior (or normal success).
     assert result.returncode == 0, result.stdout + result.stderr
     print(result.stdout)
+
+
+@pytest.mark.browser
+@pytest.mark.browser_cdn
+@pytest.mark.parametrize("mode", ["same-origin", "cdn", "tampered-js", "tampered-css"])
+def test_real_swagger_assets_with_public_network_blocked(
+    mode: str, browser_toolchain: tuple[str, Path]
+) -> None:
+    node, package = browser_toolchain
+    response = (
+        render_swagger_ui()
+        if mode == "cdn"
+        else render_swagger_ui(asset_base_url="/static/swagger")
+    )
+    payload = json.dumps(
+        {"html": response.get_body().decode(), "headers": dict(response.headers), "mode": mode}
+    )
+
+    result = subprocess.run(
+        [node, str(Path(__file__).with_name("swagger_assets_browser.cjs")), str(package)],
+        input=payload,
+        text=True,
+        capture_output=True,
+        timeout=120,
+        env=dict(os.environ),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    print(result.stdout)

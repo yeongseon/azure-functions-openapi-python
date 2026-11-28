@@ -68,4 +68,4 @@ def test_browser_target_fails_when_playwright_is_absent(tmp_path: Path) -> None:
 
     # Then: no browser verification is represented as a successful skipped run.
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "8 errors" in result.stdout
+    assert "Node and Playwright are required" in result.stdout
