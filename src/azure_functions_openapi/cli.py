@@ -8,8 +8,9 @@ import sys
 
 from azure_functions_openapi import _prepare_generation
 from azure_functions_openapi._atomic import write_text_atomic
+from azure_functions_openapi._cli_arguments import build_parser
 from azure_functions_openapi._cli_route_prefix import _resolve_cli_route_prefix
-from azure_functions_openapi._generation_result import GenerationResult
+from azure_functions_openapi._cli_settings import load_generation_settings
 from azure_functions_openapi._warnings import WarningCode
 from azure_functions_openapi.bridge import scan_endpoint_metadata
 from azure_functions_openapi.exceptions import OpenAPISpecConfigError
@@ -20,11 +21,7 @@ from azure_functions_openapi.spec import (
     OPENAPI_VERSION_3_0,
     OPENAPI_VERSION_3_1,
     OPENAPI_VERSION_3_2,
-    _report_generation_result,
-    collect_spec_warnings,
-)
-from azure_functions_openapi.spec import (
-    _generate_openapi_result as generate_openapi_spec,
+    generate_openapi_report,
 )
 
 
@@ -88,127 +85,16 @@ def _import_app_module(app: str) -> tuple[object | None, bool]:
 
 def main() -> int:
     """Main CLI entry point."""
-    parser = argparse.ArgumentParser(
-        description="Azure Functions OpenAPI CLI Tool",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  # Generate OpenAPI spec (registry populated at runtime — no --app needed
-  # when this command runs inside the same process that loaded your app)
-  azure-functions-openapi generate --title "My API" --version "1.0.0"
-
-  # Import your function app module so @openapi decorators are registered
-  azure-functions-openapi generate --app function_app --title "My API"
-
-  # module:variable format: module is imported, variable existence is validated
-  azure-functions-openapi generate --app function_app:app --title "My API"
-
-  # Generate and save to file
-  azure-functions-openapi generate --output openapi.json --format json
-        """,
-    )
-
-    subparsers = parser.add_subparsers(dest="command", help="Available commands")
-
-    # Generate command
-    generate_parser = subparsers.add_parser("generate", help="Generate OpenAPI specification")
-    generate_parser.add_argument(
-        "--app",
-        metavar="MODULE[:VARIABLE]",
-        help=(
-            "Python module to import before generating the spec "
-            "(e.g. 'function_app' or 'function_app:app'). "
-            "Importing the module executes @openapi decorators so that "
-            "all routes are visible to the generator. Warning: importing "
-            "executes all module-level code; use only trusted modules."
-        ),
-    )
-    generate_parser.add_argument("--title", default="API", help="API title (default: API)")
-    generate_parser.add_argument("--version", default="1.0.0", help="API version (default: 1.0.0)")
-    generate_parser.add_argument(
-        "--description",
-        default=None,
-        help=(
-            "API description placed in info.description (Markdown supported, "
-            "CommonMark). When omitted, the library default is used."
-        ),
-    )
-    generate_parser.add_argument("--output", "-o", help="Output file path")
-    generate_parser.add_argument(
-        "--format",
-        "-f",
-        choices=["json", "yaml"],
-        default="json",
-        help="Output format (default: json)",
-    )
-    generate_parser.add_argument("--pretty", "-p", action="store_true", help="Pretty print output")
-    generate_parser.add_argument(
-        "--fail-on-empty-paths",
-        action="store_true",
-        default=False,
-        help="Exit with code 1 if the generated spec contains no paths.",
-    )
-    generate_parser.add_argument(
-        "--openapi-version",
-        choices=["3.0", "3.1", "3.2"],
-        default="3.1",
-        help="OpenAPI version (default: 3.1)",
-    )
-    generate_parser.add_argument(
-        "--route-prefix",
-        default=None,
-        help=(
-            "HTTP route prefix (default: /api). Use auto to resolve the app-setting "
-            "override or host.json beside the imported --app module (otherwise cwd). "
-            "Pass an empty string for no prefix, or /auto for a literal auto prefix."
-        ),
-    )
-    generate_parser.add_argument(
-        "--strict",
-        action="store_true",
-        default=False,
-        help=(
-            "Fail on any malformed registry entry instead of skipping it. "
-            "Recommended for CI pipelines where a missing path should break the build."
-        ),
-    )
-    generate_parser.add_argument(
-        "--fail-on-warnings",
-        action="store_true",
-        default=False,
-        help=(
-            "Exit with code 2 if the generator emits any structured warnings "
-            "(version skew, namespace fallback, spec-validation issues, or a route-prefix "
-            "mismatch; unresolved-route is advisory). "
-            "Use in CI to stop a wrong-but-plausible spec from being published."
-        ),
-    )
-    generate_parser.add_argument(
-        "--infer-auth-level",
-        action="store_true",
-        default=False,
-        help=(
-            "Infer OpenAPI security from each route binding's auth_level. "
-            "Requires --app 'module:variable' so bindings can be scanned."
-        ),
-    )
-    generate_parser.add_argument(
-        "--isolate-app",
-        action="store_true",
-        default=False,
-        help=(
-            "Scan the --app FunctionApp into a fresh, app-scoped registry "
-            "instead of the shared global one. Requires --app 'module:variable'. "
-            "Use when several apps are imported in one process to keep each "
-            "spec limited to its own routes and avoid cross-app leakage. "
-            "Fails closed: an --isolate-app that cannot be honored exits non-zero "
-            "rather than emitting a non-isolated spec. See 'How Route Discovery "
-            "Works': "
-            "https://yeongseon.dev/azure-functions-python/openapi/architecture/#how-route-discovery-works"
-        ),
-    )
-
+    parser, generate_parser = build_parser()
     args = parser.parse_args()
+    if args.command == "generate" and args.config is not None:
+        try:
+            settings = load_generation_settings(args.config)
+        except OpenAPISpecConfigError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        generate_parser.set_defaults(**settings.model_dump())
+        args = parser.parse_args()
 
     app_target = getattr(args, "app", None)
     if (
@@ -321,7 +207,7 @@ def handle_generate(args: argparse.Namespace) -> int:
             route_prefix,
             active_registry,
         )
-        result = generate_openapi_spec(
+        report = generate_openapi_report(
             args.title,
             args.version,
             openapi_version,
@@ -330,19 +216,16 @@ def handle_generate(args: argparse.Namespace) -> int:
             strict=getattr(args, "strict", False),
             registry=active_registry,
             infer_auth_level=getattr(args, "infer_auth_level", False) is True,
+            hoist_flat_schemas=vars(args).get("hoist_flat_schemas", False),
+            servers=vars(args).get("servers"),
+            contact=vars(args).get("contact"),
+            license=vars(args).get("license"),
+            security_schemes=vars(args).get("security_schemes"),
+            external_docs=vars(args).get("external_docs"),
+            tags=vars(args).get("tags"),
         )
-        if isinstance(result, GenerationResult):
-            report = _report_generation_result(result)
-            spec = report.spec
-            warnings = (*report.warnings, *unresolved, *prefix_warnings)
-        else:
-            # Preserve the plain-document seam used by embedded/mocked callers.
-            spec = result
-            warnings = (
-                *collect_spec_warnings(spec, registry=active_registry),
-                *unresolved,
-                *prefix_warnings,
-            )
+        spec = report.spec
+        warnings = (*report.warnings, *unresolved, *prefix_warnings)
         # Surface structured warnings (version skew / namespace fallback /
         # spec-validation) as JSON lines on stderr so CI can parse them, and
         # gate the exit code on them when --fail-on-warnings is set.
