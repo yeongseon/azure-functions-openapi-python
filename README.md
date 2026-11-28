@@ -314,6 +314,11 @@ remain enabled. Assets are not bundled or served by this package; see
 [CDN-independent documentation](docs/configuration.md#documentation-without-public-cdn-access)
 for the exact pinned files, hosting requirements and upgrade policy.
 
+For interactive Entra authorization-code sign-in, supply `SwaggerOAuthConfig` as
+`oauth=` to the renderer or route helper. PKCE is mandatory; the helper adds an
+opt-in same-origin callback. See [Swagger OAuth setup](docs/swagger-oauth.md) for
+SPA registration, scopes, CSP, proxy prefixes and browser verification limits.
+
 <details>
 <summary>Manual alternative: wire up openapi.json / openapi.yaml / docs</summary>
 
