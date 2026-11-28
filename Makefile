@@ -156,6 +156,11 @@ integration:
 wheel-smoke: ensure-hatch
 	@PYTHON="$(PYTHON)" HATCH="$(abspath $(HATCH))" bash scripts/local-smoke.sh wheel-smoke
 
+# Unsupported interpreter probe; the normal wheel installation must be rejected.
+.PHONY: python315-probe
+python315-probe: ensure-hatch
+	@PYTHON="$(PYTHON)" HATCH="$(abspath $(HATCH))" bash scripts/python315-probe.sh
+
 .PHONY: verify
 verify:
 	@$(MAKE) check
