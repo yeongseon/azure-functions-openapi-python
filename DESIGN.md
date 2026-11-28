@@ -79,6 +79,22 @@ The default global registry is not mutated. Module-only CLI generation and Pytho
 generation without `app` retain global aggregation. An explicitly injected Python
 registry retains caller-owned additive behavior, including programmatic entries.
 
+### Operation provenance
+
+Registry entries remain ordinary dictionaries: `entries` exposes the live mapping,
+`get()` and `setdefault()` retain stored entry identity, and `snapshot()` makes a
+detached deep copy with insertion order preserved. Programmatic registrations and
+legacy entries do not need new fields.
+
+`_operation_provenance.py` interprets the existing private flags into a frozen
+internal view for the facade, compiler and response-merging bridge. Route origins
+distinguish explicit routes, verified bindings and unresolved function-name
+fallbacks. A missing `_methods_expanded` verdict permits legacy pre-scan method
+inference; an explicit false verdict overrides `_expand_all_methods`. Inferred
+responses still yield to discovered declarations. The view is derived when read,
+not cached or stored, so live dictionary mutations remain visible and no new keys
+or types appear in registry snapshots.
+
 ### Diagnostic ownership
 
 Scan metadata and discovery facts are caller-owned, additive registry state.
