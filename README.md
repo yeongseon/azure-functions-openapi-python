@@ -174,7 +174,18 @@ azure-functions-openapi generate --app function_app --title "My API" --pretty --
 
 # YAML output
 azure-functions-openapi generate --app function_app --format yaml --output openapi.yaml
+
+# Reproduce project defaults from an explicit TOML settings file
+azure-functions-openapi generate --config pyproject.toml --title "CI API"
 ```
+
+`--config` reads `[tool.azure-functions-openapi]` from the selected TOML file.
+Explicit flags override file values; `--no-pretty` and the other `--no-...`
+boolean flags can disable configured options. No settings file is discovered
+automatically. Settings can supply servers, contact, license, security schemes,
+and schema hoisting, matching the Python API. Invalid settings fail before app
+import or output writes. See [Project settings file](docs/cli.md#project-settings-file)
+for the format, path rules, isolation safeguards, and JSON formatting compatibility.
 
 Pass `module:variable` to resolve and scan the completed `FunctionApp`. This is
 required when `@openapi` is below `@app.route`, because the inner decorator runs
