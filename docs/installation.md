@@ -10,6 +10,49 @@
 
 This library is **not** compatible with the legacy `function.json`-based v1 model.
 
+### Python 3.15 boundary
+
+The declared and supported installation range remains `>=3.11,<3.15`.
+Classifiers advertise only Python 3.11 through 3.14. Python 3.15 is **not a
+supported installation or Azure deployment target** for this package.
+
+An isolated Linux x86-64 CPython 3.15.0 wheel probe on 2026-11-29 found:
+
+| Check | Result |
+| --- | --- |
+| Normal candidate wheel install, without dependencies | Rejected by this package's `Requires-Python` upper bound |
+| Runtime dependencies, with their own Python requirements enforced | Installed: azure-functions 2.4.0, Pydantic 2.14.4, pydantic-core 2.50.5, PyYAML 6.0.4 |
+| Root import and installed CLI help/JSON generation | Passed after bypassing only this package's Python requirement |
+| SDK-free registry JSON/YAML generation | Passed |
+| FunctionApp discovery and Pydantic response schema generation | Passed |
+
+The successful runtime checks are experimental evidence, not supported
+installation evidence. No interpreter or dependency blocker was observed in
+these narrow checks beyond this package's declared upper bound. They do not
+verify the full suite, minimum dependency versions, other operating systems,
+free-threaded Python, source installs, Core Tools, or a deployed Azure host.
+The dependency bounds stay unchanged: `azure-functions>=1.21.0,<2.0.0` below
+Python 3.13, `azure-functions>=1.21.0,<3.0.0` on Python 3.13+, and
+`pydantic>=2.11.0,<3.0`. Passing latest dependencies does not certify the floors
+on Python 3.15 or justify raising them for existing users.
+
+CI keeps the full supported Python 3.11--3.14 matrix and adds a separate
+Python 3.15 installation-boundary/runtime-probe job. This job must first observe
+normal wheel rejection, then installs dependencies normally and bypasses the
+Python requirement **only for the candidate wheel**, in a disposable venv.
+It tests outside the checkout and reports the resolved versions. Reproduce it
+from the repository root with an installed Python 3.15 interpreter:
+
+```bash
+make python315-probe PYTHON=python3.15
+```
+
+Do not use that experimental bypass for production installation. Broadening
+support requires additional compatibility evidence; any future Azure deployment
+claim needs separate real-host evidence at the claimed Python version. The
+existing Python 3.13 Azure certification does not establish Python 3.15 host
+support.
+
 ## Install from PyPI
 
 ```bash
