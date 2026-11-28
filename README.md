@@ -307,6 +307,13 @@ register_openapi_routes(app, title="Sample API", version="1.0.0")
 This opt-in helper adds ordinary routes to your existing `FunctionApp`; it does
 not replace Azure Functions routing or register anything at import by itself.
 
+Browsers without public CDN access can use caller-hosted Swagger UI files:
+pass `asset_base_url="/static/swagger"` to `register_openapi_routes` or
+`render_swagger_ui`. The CSP follows the selected origin and integrity checks
+remain enabled. Assets are not bundled or served by this package; see
+[CDN-independent documentation](docs/configuration.md#documentation-without-public-cdn-access)
+for the exact pinned files, hosting requirements and upgrade policy.
+
 <details>
 <summary>Manual alternative: wire up openapi.json / openapi.yaml / docs</summary>
 

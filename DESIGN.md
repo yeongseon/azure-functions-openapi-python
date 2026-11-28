@@ -53,6 +53,15 @@ flowchart TD
 
 Note: `render_swagger_ui()` does not embed or generate the OpenAPI spec. It returns HTML that instructs the browser to fetch the spec from a configured URL.
 
+Swagger UI defaults to pinned jsDelivr assets. `asset_base_url` allows caller-hosted
+same-origin files or an HTTPS mirror, retaining the exact pinned SRI hashes and
+deriving the default asset CSP from the selected origin. Neither the renderer nor
+the route helper downloads assets or registers static-file routes. The wheel
+contains no Swagger UI distribution. Bundling was evaluated for #952 but not
+selected: it would enlarge distributions and require Apache-2.0 license/notice
+packaging plus a coordinated JavaScript upgrade lifecycle. Caller-hosted assets
+must preserve upstream notices and match this package's version and hashes.
+
 An explicit Python `app=` or CLI `module:variable` selects an app-scoped registry.
 Discovery reuses the existing seed-on-scan mechanism, copying decorator metadata
 by canonical handler identity and reconciling only the selected app's bindings.
