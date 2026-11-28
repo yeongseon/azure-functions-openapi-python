@@ -148,6 +148,49 @@ protocol-relative URLs are rejected. Custom CSP policies need `{nonce}` in
     route. The low-level functions in
     `azure_functions_openapi.spec` intentionally remain SDK-free registry compilers.
 
+## Diagnostic lifetimes on a reused registry
+
+`scan_endpoint_metadata()` mutates its target registry and returns `None`.
+Scans are additive: previously discovered operations remain available, even
+after a later scan finds zero endpoints. Discovery skips and empty-app facts
+are deduplicated and persist until `clear_diagnostics()` or `clear()`.
+Skew and binding-mismatch facts live on metadata entries; clearing diagnostics
+does not remove those entries or their facts.
+
+For a stable view at a scan boundary, capture the existing detached accessors
+while holding the registry lock. This is a cumulative view through that scan,
+not a list of only the new facts from its call:
+
+```python
+registry = OpenAPIRegistry()
+with registry.lock:
+    scan_endpoint_metadata(app, registry=registry)
+    scan_entries = registry.snapshot()
+    scan_skips = tuple(registry.discovery_warnings)
+    scan_empty_apps = tuple(registry.empty_discoveries)
+```
+
+Later scans or generations cannot mutate these saved values. Use a fresh
+registry per app when a scan-specific, rather than cumulative, view is needed.
+
+Duplicate operations, downgrade drops, schema substitutions, and skipped
+operations have a different lifetime: their registry accessors expose the
+**last published generation**, not a history. Every compilation that successfully
+snapshots metadata replaces these channels when it exits, including on strict
+failure with only the events recorded before the exception. A failed snapshot
+leaves the previous publication intact. With overlapping calls, publication
+order, not start order, determines this last-generation view.
+
+`SpecReport.warnings` and the CLI's normal JSON-line warnings instead belong to
+their originating generation. They retain the scan facts captured at its start
+and that call's generation events in deterministic order, even if another call
+later changes the shared registry. Strict failure raises instead of returning a
+report. The low-level `azure_functions_openapi.spec.collect_spec_warnings()`
+compatibility accessor validates the supplied document against **current**
+metadata, cumulative scan facts, and the last-generation channels. It cannot
+reconstruct an earlier call's warnings; save its `SpecReport` for that purpose.
+The CLI's legacy plain-document seam uses this compatibility accessor too.
+
 ## Common usage patterns
 
 ### Minimal endpoint

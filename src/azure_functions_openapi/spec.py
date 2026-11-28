@@ -13,6 +13,7 @@ import warnings
 from pydantic import BaseModel
 import yaml
 
+from azure_functions_openapi._generation_events import GenerationEvents
 from azure_functions_openapi._generation_result import GenerationResult
 from azure_functions_openapi._schema_version_conversion import (
     _MEDIA_SCHEMA_KEYS as _MEDIA_SCHEMA_KEYS,
@@ -334,29 +335,30 @@ def _generate_openapi_result(
 
     normalized_prefix = normalize_route_prefix(route_prefix)
 
-    duplicate_operations: list[tuple[str, str]] = []
-    generation_drops: list[str] = []
-    schema_substitutions: list[SpecWarning] = []
-    skipped_operations: list[str] = []
+    events = GenerationEvents()
+    duplicate_operations = events.duplicate_operations
+    generation_drops = events.downgrade_drops
+    schema_substitutions = events.schema_substitutions
+    skipped_operations = events.skipped_operations
     diagnostics_ready = False
     _diag_registry = registry if registry is not None else _default_registry
     try:
-        if registry is not None:
-            registry_entries = registry.snapshot()
-        else:
-            registry_entries = get_openapi_registry()
-        diagnostics_ready = True
-        scan_warnings = (
-            (
-                *_collect_skew_warnings(registry),
-                *_collect_discovery_warnings(registry),
-                *_collect_empty_discovery_warnings(registry),
+        with _diag_registry.lock:
+            registry_entries = _entry_snapshot(registry)
+            diagnostics_ready = True
+            scan_warnings = (
+                (
+                    *_collect_skew_warnings(entries=registry_entries),
+                    *_collect_discovery_warnings(registry),
+                    *_collect_empty_discovery_warnings(registry),
+                )
+                if collect_diagnostics
+                else ()
             )
+        binding_warnings = (
+            tuple(_collect_binding_mismatch_warnings(entries=registry_entries))
             if collect_diagnostics
             else ()
-        )
-        binding_warnings = (
-            tuple(_collect_binding_mismatch_warnings(registry)) if collect_diagnostics else ()
         )
         paths: dict[str, dict[str, Any]] = {}
         components: dict[str, Any] = {"schemas": {}}
@@ -1010,18 +1012,7 @@ def _generate_openapi_result(
         # Publish even on failure: callers historically observed the events
         # recorded before an exception, but snapshot failures never reset them.
         if diagnostics_ready:
-            with _diag_registry.lock:
-                _diag_registry.clear_duplicate_operations()
-                _diag_registry.clear_downgrade_drops()
-                _diag_registry.clear_generation_degradations()
-                for method, path in duplicate_operations:
-                    _diag_registry.add_duplicate_operation(method, path)
-                for drop in generation_drops:
-                    _diag_registry.add_downgrade_drop(drop)
-                for substitution in schema_substitutions:
-                    _diag_registry.add_schema_substitution(substitution)
-                for skipped in skipped_operations:
-                    _diag_registry.add_skipped_operation(skipped)
+            events.publish(_diag_registry)
 
 
 _PATH_PARAM_RE = re.compile(r"\{([^}]+)\}")
