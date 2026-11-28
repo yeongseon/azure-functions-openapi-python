@@ -560,6 +560,7 @@ yaml_text = get_openapi_yaml(title="Catalog API", version="2026.03")
 | `openapi_url` | `str` | `/api/openapi.json` | URL to the OpenAPI endpoint |
 | `custom_csp` | `str \| None` | `None` | Replace default Content Security Policy |
 | `enable_client_logging` | `bool` | `False` | Log API responses in browser console |
+| `asset_base_url` | `str` | Pinned jsDelivr directory | Caller-hosted directory for the pinned CSS and JavaScript; root-relative or absolute HTTPS |
 
 Example:
 
@@ -577,6 +578,43 @@ Custom CSP example:
 custom_csp = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
 return render_swagger_ui(custom_csp=custom_csp)
 ```
+
+### Documentation without public CDN access
+
+Host the exact `swagger-ui.css` and `swagger-ui-bundle.js` files from
+`swagger-ui-dist@5.32.4` on your application's origin (for example through your
+reverse proxy or a static-file handler). Then configure either public facade:
+
+```python
+register_openapi_routes(app, title="Catalog API", version="1.0.0", asset_base_url="/static/swagger")
+# Or inside a manually registered docs handler:
+return render_swagger_ui(asset_base_url="/static/swagger")
+```
+
+The directory is used independently of `route_prefix`; include any host prefix
+in the asset path yourself. No asset routes are automatically registered, no
+assets are bundled in the wheel, and the server never downloads them on a
+documentation request. Browser access to the app is still required: this is
+CDN-independent documentation, not a fully disconnected application.
+
+The default CSP removes jsDelivr when a same-origin directory is selected.
+An HTTPS mirror such as `https://assets.example/swagger` is also supported;
+only its origin is added to script/style/font sources, not to `connect-src`.
+Cross-origin assets must send a CORS header permitting your docs origin because
+the tags retain `crossorigin="anonymous"`. A `custom_csp` remains caller-owned;
+allow the chosen asset origin and use `{nonce}` for the inline initializer.
+Invalid sources (including HTTP, protocol-relative URLs, credentials, query
+strings, fragments and whitespace) raise `ValueError`, before route registration.
+
+Both files retain SHA-384 Subresource Integrity checks, including on the same
+origin. Copy bytes unchanged: minification, injected banners or a different
+Swagger UI version will cause the browser to refuse the asset. Obtain the
+versioned npm tarball in a network-enabled build environment and publish only
+these two files at the configured directory. See the official
+[self-hosting instructions](https://swagger.io/docs/open-source-tools/swagger-ui/usage/installation/).
+Retain the upstream Apache-2.0 license and applicable notices when redistributing
+the files. Coordinate upgrades with this package's pinned version and hashes;
+do not point at `latest` or independently upgrade just one file.
 
 ## Security scheme configuration
 

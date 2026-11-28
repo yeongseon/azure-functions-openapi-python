@@ -37,3 +37,10 @@ same-origin 302/307/308, cross-origin 302, and a redirect chain. Missing Node,
 Playwright, Chromium, CDN access, or any skipped case makes the command fail.
 The default `make test` and `make check-all` still exclude browser tests and keep
 the independent 95% library coverage gate.
+
+Four asset-source cases additionally exercise the real pinned files with the
+existing CDN configuration, same-origin hosting with all public browser requests
+blocked, and altered same-origin JavaScript/CSS rejected by SRI. They download
+the fixture bytes before opening the browser; this preparation requires public
+network access, while the same-origin browser cases do not. No asset fixture is
+committed or included in the package wheel.
