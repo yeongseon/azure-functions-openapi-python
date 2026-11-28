@@ -64,7 +64,8 @@ Release Please keeps an open **Release PR** titled like `chore(main): release 0.
 version bump and the changelog entry.
 
 Merging that PR is the act of cutting a release. On merge, Release Please tags the release commit
-(`v0.26.0`) and publishes the GitHub Release.
+(`v0.26.0`) and creates a public GitHub **prerelease candidate**. This flag describes
+publication status, not a Python prerelease version: the stable version and tag are unchanged.
 
 Release Please runs with `RELEASE_PLEASE_TOKEN` (a fine-grained PAT) rather than the default
 `GITHUB_TOKEN`, so the required status checks run on the Release PR and it is merged under the same
@@ -202,6 +203,39 @@ Editing a historical Release never republishes a package and never touches the t
 ---
 
 ## Release verification and alerts
+
+### Candidate to verified release
+
+Release Please creates a public prerelease candidate, not a draft. Draft creation can delay
+tag creation and therefore certification; the candidate flag preserves the existing `v*` push
+trigger. Pre-merge checks alone cannot prove that the exact tagged distributions reached PyPI,
+so the tag-specific library, downstream cookbook, host, Azure and dependency gates stay intact.
+
+After upload, `verify-pypi` downloads the original `dist` artifact (it never rebuilds), compares
+both wheel and sdist filenames and SHA-256 digests with PyPI metadata, and hashes the actual
+HTTPS file responses. Missing, extra, yanked or mismatched files fail verification.
+
+The existing release-notes job also handles `workflow_run: completed` for **Publish to PyPI**.
+Only a successful same-repository push or same-tag recovery run can promote a candidate with
+the exact run SHA, a valid mainline tag and the new file-verification workflow contract.
+It executes default-branch code, never code or artifacts from the triggering run. It changes
+only `prerelease` and latest-release eligibility; #972's availability notes, upgrade range,
+credits, version, changelog and tag remain intact. Existing token permissions and secrets are
+unchanged: promotion reuses `contents: write`; it has no upload credentials or OIDC permission.
+
+| Stage | Public outcome |
+|---|---|
+| Tag created / gates running | GitHub prerelease candidate; check PyPI for installation availability |
+| Gate failure | Candidate remains; no upload or promotion |
+| Upload failure | Candidate remains; check PyPI for a possible partial upload before recovery |
+| Upload succeeds but file verification fails | Candidate remains even if the version is visible on PyPI |
+| Entire publish run succeeds | Matching candidate becomes a normal verified GitHub Release |
+| Same unchanged tag recovery succeeds | The original SHA's candidate is promoted; no tag is moved |
+| Promotion fails after publication | PyPI remains published; re-run the failed Release Please promotion job, not the upload |
+
+Offline fixtures in `tests/test_release_candidate.py` exercise these transitions, wrong SHA,
+fork/other-workflow events, missing/mismatched files and recovery without a publish dispatch.
+This is not evidence of a live release rehearsal. No draft configuration is enabled.
 
 Release Please creates the tag and the GitHub Release at the moment the Release PR is merged,
 before any gate has run. A GitHub Release therefore says nothing about PyPI. Three read-only checks

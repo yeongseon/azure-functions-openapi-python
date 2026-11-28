@@ -317,6 +317,13 @@ feat:/fix: PR merged into main
 1. Merge Conventional-Commit PRs into `main`. Release Please keeps an open **Release PR** showing exactly what the next release would be.
 2. Merging that Release PR is the act of cutting a release.
 3. Release Please tags the release commit and publishes the GitHub Release. The tag starts `publish-pypi.yml`.
+   New GitHub Releases start as public prerelease candidates (stable version/tag unchanged).
+   After the complete publish run verifies PyPI's wheel and sdist bytes against the original
+   tested artifact, the existing release-notes job promotes the exact-SHA candidate on a
+   successful `workflow_run`. Failed gates, uploads or file verification leave it a candidate.
+   Promotion uses default-branch code and the existing `contents: write` permission; it never
+   uploads, rebuilds, changes secrets or moves tags. See the candidate transition in
+   [release process](docs/release_process.md#candidate-to-verified-release).
 4. Every verification tier runs in that one workflow. PyPI upload happens only if all of them pass.
 5. Nothing else to update: `docs/changelog.md` embeds the root `CHANGELOG.md`, so the docs site picks up the new entry automatically.
 
