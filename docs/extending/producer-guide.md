@@ -177,6 +177,43 @@ This is the written compatibility policy for the internal convention: accepted
 versions retain their meanings; a semantic change needs a distinct version and
 documented consumer support. It is not a new public third-party extension API.
 
+### Certifying independent producers
+
+The repository keeps a pinned, **test-only** conformance schema and source-derived
+Validation v1/v2 and LangGraph v1 JSON fixtures under
+[`tests/fixtures/endpoint_contract`](https://github.com/yeongseon/azure-functions-openapi-python/tree/main/tests/fixtures/endpoint_contract).
+The fixture README records producer commit IDs, model declarations and reproduction
+cases. LangGraph's request-envelope `version` is not the endpoint contract version;
+the pinned producer emits endpoint v1 only.
+
+Generate metadata in the producer's own test environment and validate the plain
+dict against that pinned schema. Export it as JSON, then replay it through
+`generate_openapi_report(app=app)` in a separate consumer test environment. This
+certifies both the emitted shape and its compiled meaning without importing the
+consumer at producer runtime. Keep the source commit and schema revision with each
+fixture; update them deliberately when a producer changes.
+
+Strict producer conformance is **not** a replacement for tolerant discovery:
+the schema rejects unknown versions, unknown fields and `default`/informational
+response keys. V1 discovery warns and skips `default`, but retains integer-like
+informational keys with its legacy JSON representation. V2 skips both with
+`discovery-skipped` diagnostics. Valid siblings survive; `x-*` fields are silently
+ignored, not forwarded. The schema also cannot express case-insensitive duplicate
+map keys; runtime tests cover those additional constraints.
+
+Adding a status or changing an embedded model schema does not itself need a new
+endpoint version. Media types, response headers and explicit body absence require
+v2. A new meaning for an existing field, or a capability that older readers would
+misinterpret rather than safely ignore, requires a new version and documented
+consumer support. Endpoint versions remain independent of OpenAPI target versions.
+
+Distributing a pinned schema and fixtures as source/test artifacts makes drift
+reviewable without coupling runtime installation or release schedules. A shared
+runtime contract package would add dependency/version coordination and could
+accidentally impose strict producer validation on a tolerant consumer. No such
+runtime dependency is introduced here; this snapshot is local evidence, not a new
+toolkit-wide schema authority.
+
 ## How the payload reaches the spec
 
 Producer metadata is **not** picked up automatically by the in-process spec
