@@ -15,6 +15,39 @@ def test_snapshot_is_a_detached_deep_copy() -> None:
     assert registry.get("operation") == {"responses": {200: {"description": "ok"}}}
 
 
+def test_registry_views_preserve_live_identity_and_insertion_order() -> None:
+    registry = OpenAPIRegistry()
+    first = {"summary": "first"}
+    second = {"summary": "second"}
+    registry.set("first", first)
+    registry.set("second", second)
+
+    views = registry.entries
+    stored = registry.setdefault("first", {"summary": "ignored"})
+
+    assert views is registry.entries
+    assert registry.get("first") is first
+    assert stored is first
+    assert list(views) == ["first", "second"]
+
+
+def test_live_mutations_and_replacement_preserve_snapshot_isolation() -> None:
+    registry = OpenAPIRegistry()
+    registry.set("first", {"_methods_expanded": False, "nested": {"value": "original"}})
+    registry.set("second", {"summary": "second"})
+    snapshot = registry.snapshot()
+
+    with registry.lock:
+        registry.entries["first"]["nested"]["value"] = "mutated"
+        replacement = {"summary": "replacement"}
+        registry.set("first", replacement)
+
+    assert snapshot["first"]["nested"]["value"] == "original"
+    assert snapshot["first"]["_methods_expanded"] is False
+    assert registry.get("first") is replacement
+    assert list(registry.entries) == ["first", "second"]
+
+
 def test_diagnostics_are_deduplicated_and_sorted() -> None:
     registry = OpenAPIRegistry()
     registry.add_discovery_warning("zeta", "missing trigger")
