@@ -110,6 +110,35 @@ retain detached accessor values under the lock (see `docs/api.md`).
 
 ### Schema Version Conversion
 
+The compiler now delegates operation resolution to `_spec_operation_resolution`
+using the private provenance view. Response, parameter and request-body builders
+share an invocation-local `BuildContext` and hoist components in that order.
+`_spec_operation_emission` deep-copies the prepared parts per method and preserves
+last-registration-wins collisions. `_spec_security` merges explicit and inferred
+schemes, including schemes from entries skipped later in operation compilation.
+No registry representation, public options model or plugin pipeline is added.
+
+`_spec_version_stages` keeps inline and named-component conversion separate.
+Inline conversion still sees the complete original component map; named schemas
+are replaced afterwards. Normalization, pre-relocation validation, strict gating,
+report-only final validation and `GenerationEvents` publication remain in `spec.py`.
+The `model_to_schema` and validation seams in `spec.py` remain usable by existing
+consumers and tests. Scanner, recursive leaf conversion, decorator and CLI
+implementation changes are outside this extraction.
+
+Measured with Ruff 0.17.6 C901 (`lint.mccabe.max-complexity=0`),
+`_generate_openapi_result` decreases from 91 to 20. Its inclusive source span
+decreases from 706 lines to 216. Extracted function complexities are:
+resolution 3; responses 18; media-schema resolution 3; default response 2;
+parameters 13; querystring validation 8; request body 4; schema-failure policy 3;
+operation emission 10; operation ID 2; security inference 2; security schemes 9;
+inline conversion 2; component conversion 4. These are the same metric applied
+to the fresh main baseline and extracted helpers, not the earlier review estimate.
+All nine versioned golden files are retained unchanged, including the optional
+Validation companion baseline and the 3.2 feature fixture. Characterization also
+preserves partial component accumulation after a skipped operation and component
+name precedence between response and request schemas.
+
 Before #819: `spec.py` assembled operations, recursively translated schemas,
 audited 3.0 compatibility, and maintained generation diagnostics in the registry;
 reports and the CLI reconstructed those events from mutable registry channels.
