@@ -51,6 +51,9 @@ developer experience across projects.
 - Generate `/openapi.json` and `/openapi.yaml`
 - Serve Swagger UI for the same application
 - Produce spec artifacts via CLI or automation
+- Reproduce CLI generation with an explicitly selected TOML project settings file;
+  explicit flags override settings, and settings override existing defaults.
+  Invalid settings fail before app import/output writes, and app isolation remains fail-closed.
 
 ## Success Criteria
 

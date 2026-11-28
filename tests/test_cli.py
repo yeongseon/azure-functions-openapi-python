@@ -15,6 +15,7 @@ import yaml
 
 from azure_functions_openapi.cli import _import_app_module, handle_generate, main
 import azure_functions_openapi.decorator as decorator_module
+from azure_functions_openapi.spec import SpecReport
 
 
 @pytest.mark.parametrize("app_target", ["function_app", "function_app:app"])
@@ -125,7 +126,7 @@ class TestMain:
 
     def test_main_returns_1_when_handle_generate_raises(self) -> None:
         """Test main() error branch when generate handler raises."""
-        args = mock.Mock(command="generate")
+        args = mock.Mock(command="generate", config=None)
 
         with mock.patch("argparse.ArgumentParser.parse_args", return_value=args):
             with mock.patch(
@@ -208,7 +209,10 @@ class TestHandleGenerate:
             "info": {"title": "Test API", "version": "1.0.0"},
             "paths": {"/hello": {"get": {"responses": {"200": {"description": "ok"}}}}},
         }
-        with mock.patch("azure_functions_openapi.cli.generate_openapi_spec", return_value=_spec):
+        with mock.patch(
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(_spec, ()),
+        ):
             with mock.patch("builtins.print") as mock_print:
                 result = handle_generate(args)
 
@@ -260,7 +264,10 @@ class TestHandleGenerate:
             "info": {"title": "YAML API", "version": "2.0.0"},
             "paths": {"/hello": {"get": {"responses": {"200": {"description": "ok"}}}}},
         }
-        with mock.patch("azure_functions_openapi.cli.generate_openapi_spec", return_value=_spec):
+        with mock.patch(
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(_spec, ()),
+        ):
             with mock.patch("builtins.print") as mock_print:
                 result = handle_generate(args)
 
@@ -286,7 +293,10 @@ class TestHandleGenerate:
             "info": {"title": "API 3.1", "version": "1.0.0"},
             "paths": {"/hello": {"get": {"responses": {"200": {"description": "ok"}}}}},
         }
-        with mock.patch("azure_functions_openapi.cli.generate_openapi_spec", return_value=_spec):
+        with mock.patch(
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(_spec, ()),
+        ):
             with mock.patch("builtins.print") as mock_print:
                 result = handle_generate(args)
 
@@ -391,7 +401,7 @@ class TestHandleGenerate:
         )
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
+            "azure_functions_openapi.cli.generate_openapi_report",
             side_effect=RuntimeError("boom"),
         ):
             with mock.patch("builtins.print") as mock_print:
@@ -418,8 +428,8 @@ class TestHandleGenerate:
 
         spec_return: dict[str, object] = {"paths": {}, "info": {}}
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
-            return_value=spec_return,
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(spec_return, ()),
         ):
             with mock.patch("os.replace", side_effect=OSError("disk full")):
                 with mock.patch("builtins.print") as mock_print:
@@ -549,7 +559,7 @@ class TestHandleGenerateExceptionHandling:
         args.app = None
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
+            "azure_functions_openapi.cli.generate_openapi_report",
             side_effect=RuntimeError("generation failed"),
         ):
             with mock.patch("builtins.print") as mock_print:
@@ -571,7 +581,7 @@ class TestHandleGenerateExceptionHandling:
         args.app = None
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
+            "azure_functions_openapi.cli.generate_openapi_report",
             side_effect=RuntimeError("yaml failed"),
         ):
             with mock.patch("builtins.print") as mock_print:
@@ -811,8 +821,8 @@ class TestEmptyPathsWarning:
         }
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
-            return_value=empty_spec,
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(empty_spec, ()),
         ):
             with mock.patch("builtins.print") as mock_print:
                 result = handle_generate(args)
@@ -841,8 +851,8 @@ class TestEmptyPathsWarning:
         }
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
-            return_value=spec_with_paths,
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(spec_with_paths, ()),
         ):
             import io
 
@@ -927,8 +937,8 @@ class TestFailOnEmptyPaths:
         }
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
-            return_value=empty_spec,
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(empty_spec, ()),
         ):
             with mock.patch("builtins.print"):
                 result = handle_generate(args)
@@ -954,8 +964,8 @@ class TestFailOnEmptyPaths:
         }
 
         with mock.patch(
-            "azure_functions_openapi.cli.generate_openapi_spec",
-            return_value=empty_spec,
+            "azure_functions_openapi.cli.generate_openapi_report",
+            return_value=SpecReport(empty_spec, ()),
         ):
             with mock.patch("builtins.print"):
                 result = handle_generate(args)
@@ -975,8 +985,8 @@ class TestFailOnEmptyPaths:
                 "paths": {},
             }
             with mock.patch(
-                "azure_functions_openapi.cli.generate_openapi_spec",
-                return_value=empty_spec,
+                "azure_functions_openapi.cli.generate_openapi_report",
+                return_value=SpecReport(empty_spec, ()),
             ):
                 with mock.patch("builtins.print"):
                     result = main()
@@ -987,8 +997,8 @@ class TestFailOnEmptyPaths:
 class TestRoutePrefix:
     def test_route_prefix_default_is_api(self) -> None:
         with mock.patch.object(sys, "argv", ["azure-functions-openapi", "generate"]):
-            with mock.patch("azure_functions_openapi.cli.generate_openapi_spec") as mock_gen:
-                mock_gen.return_value = {"paths": {"/api/users": {}}}
+            with mock.patch("azure_functions_openapi.cli.generate_openapi_report") as mock_gen:
+                mock_gen.return_value = SpecReport({"paths": {"/api/users": {}}}, ())
                 with mock.patch("builtins.print"):
                     main()
 
@@ -1001,8 +1011,8 @@ class TestRoutePrefix:
             "argv",
             ["azure-functions-openapi", "generate", "--route-prefix", "/v1"],
         ):
-            with mock.patch("azure_functions_openapi.cli.generate_openapi_spec") as mock_gen:
-                mock_gen.return_value = {"paths": {"/v1/users": {}}}
+            with mock.patch("azure_functions_openapi.cli.generate_openapi_report") as mock_gen:
+                mock_gen.return_value = SpecReport({"paths": {"/v1/users": {}}}, ())
                 with mock.patch("builtins.print"):
                     main()
 
@@ -1015,8 +1025,8 @@ class TestRoutePrefix:
             "argv",
             ["azure-functions-openapi", "generate", "--route-prefix", ""],
         ):
-            with mock.patch("azure_functions_openapi.cli.generate_openapi_spec") as mock_gen:
-                mock_gen.return_value = {"paths": {"/users": {}}}
+            with mock.patch("azure_functions_openapi.cli.generate_openapi_report") as mock_gen:
+                mock_gen.return_value = SpecReport({"paths": {"/users": {}}}, ())
                 with mock.patch("builtins.print"):
                     main()
 
@@ -1029,8 +1039,8 @@ class TestDescription:
         from azure_functions_openapi.spec import DEFAULT_OPENAPI_INFO_DESCRIPTION
 
         with mock.patch.object(sys, "argv", ["azure-functions-openapi", "generate"]):
-            with mock.patch("azure_functions_openapi.cli.generate_openapi_spec") as mock_gen:
-                mock_gen.return_value = {"paths": {"/api/users": {}}}
+            with mock.patch("azure_functions_openapi.cli.generate_openapi_report") as mock_gen:
+                mock_gen.return_value = SpecReport({"paths": {"/api/users": {}}}, ())
                 with mock.patch("builtins.print"):
                     main()
 
@@ -1048,8 +1058,8 @@ class TestDescription:
                 "Custom CLI description with **markdown**",
             ],
         ):
-            with mock.patch("azure_functions_openapi.cli.generate_openapi_spec") as mock_gen:
-                mock_gen.return_value = {"paths": {"/api/users": {}}}
+            with mock.patch("azure_functions_openapi.cli.generate_openapi_report") as mock_gen:
+                mock_gen.return_value = SpecReport({"paths": {"/api/users": {}}}, ())
                 with mock.patch("builtins.print"):
                     main()
 

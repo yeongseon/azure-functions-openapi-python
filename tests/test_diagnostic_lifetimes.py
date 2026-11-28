@@ -146,8 +146,7 @@ def test_report_and_cli_warning_order_survive_later_scan_and_generation(
     registry.add_discovery_warning("alpha", "missing trigger")
     scan_endpoint_metadata(func.FunctionApp(), registry=registry)
     registry.set("custom", {"route": "custom", "method": "purge"})
-    result = compiler._generate_openapi_result(registry=registry)
-    report = compiler._report_generation_result(result)
+    report = compiler.generate_openapi_report(registry=registry)
     scan_endpoint_metadata(EmptyApp(), registry=registry)
     compiler.generate_openapi_report(registry=registry, openapi_version="3.2.0")
     args = argparse.Namespace(
@@ -161,7 +160,7 @@ def test_report_and_cli_warning_order_survive_later_scan_and_generation(
     )
 
     with (
-        patch.object(cli, "generate_openapi_spec", return_value=result),
+        patch.object(cli, "generate_openapi_report", return_value=report),
         patch.object(cli, "_prepare_generation", return_value=()),
     ):
         code = cli.handle_generate(args)

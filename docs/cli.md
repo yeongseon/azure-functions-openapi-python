@@ -179,6 +179,7 @@ Discovery semantics:
 
 | Option | Alias | Values | Default | Description |
 | --- | --- | --- | --- | --- |
+| `--config` | - | TOML file path | none | Read explicit project defaults from `[tool.azure-functions-openapi]`; no automatic discovery |
 | `--app` | - | `module` or `module:var` | - | Import the module; use `module:var` to scan route bindings (required for innermost `@openapi`) and endpoint metadata |
 | `--title` | - | any string | `API` | OpenAPI `info.title` |
 | `--version` | - | any string | `1.0.0` | OpenAPI `info.version` |
@@ -193,6 +194,74 @@ Discovery semantics:
 | `--fail-on-warnings` | - | flag | `false` | Exit with code 2 if the generator emits any structured warnings (version skew, namespace fallback, spec-validation issues, or a `route-prefix-mismatch`; the advisory `unresolved-route` warning never fails). Use in CI to stop a wrong-but-plausible spec from being published |
 | `--infer-auth-level` | - | flag | `false` | Infer operation security from scanned Azure Functions `auth_level` bindings. Requires `--app module:variable`; explicit operation security wins |
 | `--isolate-app` | - | flag | `false` | Compatibility flag requiring `--app module:variable`; selecting a variable now always uses a fresh, app-scoped registry, even without this flag |
+| `--hoist-flat-schemas` | - | flag | `false` | Hoist flat schemas into `components.schemas`, matching the Python API's `hoist_flat_schemas=True` |
+
+### Project settings file
+
+Use `--config pyproject.toml` (or any explicitly named TOML file) to keep
+generation reproducible. The file must contain `[tool.azure-functions-openapi]`.
+Other project tables are ignored; unknown settings inside this table, invalid
+types, unsupported versions/formats, missing files, and malformed TOML exit `1`
+before importing the app or creating/modifying an output artifact. Invalid file
+values are rejected even when an explicit flag would override them.
+
+```toml
+[tool.azure-functions-openapi]
+app = "function_app:app"
+title = "Project API"
+version = "1.0.0"
+description = "Project API documentation"
+output = "openapi.json"
+pretty = true
+isolate_app = true
+hoist_flat_schemas = true
+servers = [{url = "https://api.example.com"}]
+contact = {name = "API Support", email = "support@example.com"}
+license = {name = "MIT"}
+security_schemes = {BearerAuth = {type = "http", scheme = "bearer"}}
+```
+
+```bash
+azure-functions-openapi generate --config pyproject.toml
+azure-functions-openapi generate --config pyproject.toml --title "CI API" --no-pretty
+```
+
+Precedence is **explicit CLI flags > settings file > existing CLI defaults**.
+Flags replace the corresponding value, including values equal to defaults and
+empty strings (`--description ""`, `--route-prefix ""`, or `--output ""` for
+stdout). Every boolean option supports `--no-...` to override a configured `true`,
+for example `--no-strict` or `--no-hoist-flat-schemas`; `-p` still enables pretty
+printing. Without `--config`, no settings file is read and defaults are unchanged.
+
+Settings keys use underscores and correspond to the options above: `app`,
+`title`, `version`, `description`, `output`, `format`, `openapi_version` (the
+short version string `"3.0"`, `"3.1"`, or `"3.2"`), `route_prefix`, `pretty`,
+`strict`, `fail_on_empty_paths`, `fail_on_warnings`, `infer_auth_level`,
+`isolate_app`, and `hoist_flat_schemas`. Boolean values must be TOML booleans,
+not strings. The additional `servers`, `contact`, `license`, `security_schemes`,
+`external_docs`, and `tags` keys accept the same JSON-compatible object/list
+shapes as the Python generation API; OpenAPI validity remains subject to the
+normal generation diagnostics and `strict` / `fail_on_warnings` gates.
+
+File paths (including `output`) and app imports remain relative to the invocation
+directory, **not** the settings file's directory. No environment interpolation,
+app-module search, or settings-file discovery is performed. `route_prefix = "auto"`
+retains the existing app-setting-before-`host.json` precedence. An `isolate_app = true`
+request still fails closed unless a usable `module:variable` target is supplied;
+it is registry scoping, not a sandbox for module-level code. A file-supplied `app`
+has the same [import-execution risks](#endpoint-metadata-discovery-modulevariable)
+as `--app`.
+
+JSON without `--pretty` remains the historical **single-line, unindented**
+`json.dumps` output, including spaces after commas and colons (not a new
+whitespace-minimized encoding). Pretty output uses two-space indentation.
+Both retain Unicode characters and produce the same parsed document as the
+Python API. YAML ignores `pretty`. Compare parsed documents, not byte strings;
+the Python JSON facade has its own formatting defaults.
+
+A runnable settings example lives in `examples/report_jobs/openapi.toml`:
+from that example directory, run
+`azure-functions-openapi generate --config openapi.toml`.
 
 ## Exit codes
 
