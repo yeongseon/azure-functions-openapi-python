@@ -1,0 +1,13 @@
+[tool.azure-functions-openapi]
+app = "function_app:app"
+title = "Report Jobs API"
+version = "1.0.0"
+pretty = true
+strict = true
+fail_on_warnings = true
+fail_on_empty_paths = true
+isolate_app = true
+hoist_flat_schemas = true
+servers = [{url = "https://api.example.com"}]
+contact = {name = "API Support"}
+license = {name = "MIT"}
