@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "request_body": null,
+  "request_body_required": false,
+  "parameters": [
+    {"name": "thread_id", "in": "path", "required": true, "schema": {"type": "string"}}
+  ],
+  "responses": null
+}

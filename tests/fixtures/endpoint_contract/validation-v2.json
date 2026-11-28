@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "request_body": null,
+  "request_body_required": false,
+  "parameters": [
+    {"name": "limit", "in": "query", "required": false, "schema": {"default": 10, "title": "Limit", "type": "integer"}},
+    {"name": "cursor", "in": "query", "required": false, "schema": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "title": "Cursor"}}
+  ],
+  "responses": {
+    "409": {"content": {"application/json": {"schema": {}}}}
+  }
+}
