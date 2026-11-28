@@ -7,15 +7,12 @@ from dataclasses import dataclass, field
 import json
 import logging
 import re
-from typing import Any, get_origin
-import warnings
+from typing import Any
 
-from pydantic import BaseModel
 import yaml
 
 from azure_functions_openapi._generation_events import GenerationEvents
 from azure_functions_openapi._generation_result import GenerationResult
-from azure_functions_openapi._operation_provenance import OperationProvenance
 from azure_functions_openapi._schema_version_conversion import (
     _MEDIA_SCHEMA_KEYS as _MEDIA_SCHEMA_KEYS,
 )
@@ -23,7 +20,7 @@ from azure_functions_openapi._schema_version_conversion import (
     _STRUCTURAL_MERGE_KEYS as _STRUCTURAL_MERGE_KEYS,
 )
 from azure_functions_openapi._schema_version_conversion import (
-    _check_operation_schemas_3_0_compatible,
+    _check_operation_schemas_3_0_compatible as _check_operation_schemas_3_0_compatible,
 )
 from azure_functions_openapi._schema_version_conversion import (
     _check_schemas_3_0_compatible as _check_schemas_3_0_compatible,
@@ -67,28 +64,44 @@ from azure_functions_openapi._schema_version_conversion import (
 from azure_functions_openapi._schema_version_conversion import (
     _tighter_bound as _tighter_bound,
 )
+from azure_functions_openapi._spec_build_context import BuildContext
+from azure_functions_openapi._spec_operation_emission import (
+    OperationParts,
+    emit_operations,
+    operation_id_for,
+)
+from azure_functions_openapi._spec_operation_resolution import resolve_operation
+from azure_functions_openapi._spec_parameters import build_parameters
+from azure_functions_openapi._spec_request_body import build_request_body
+from azure_functions_openapi._spec_responses import (
+    build_responses,
+    ensure_default_response,
+    resolve_media_schema,
+)
+from azure_functions_openapi._spec_security import (
+    _AZURE_FUNCTION_KEY_SCHEME as _AZURE_FUNCTION_KEY_SCHEME,
+)
+from azure_functions_openapi._spec_security import (
+    AZURE_FUNCTION_KEY_SCHEME_NAME as AZURE_FUNCTION_KEY_SCHEME_NAME,
+)
+from azure_functions_openapi._spec_security import build_security_schemes, infer_auth_security
+from azure_functions_openapi._spec_version_stages import convert_components, convert_inline_schemas
 from azure_functions_openapi._warnings import SpecWarning, WarningCode
 from azure_functions_openapi.exceptions import OpenAPISpecConfigError
 from azure_functions_openapi.registry import OpenAPIRegistry
 from azure_functions_openapi.registry import registry as _default_registry
 from azure_functions_openapi.routes import (
-    ALL_HTTP_METHODS,
-    BODYLESS_HTTP_METHODS,
     DEFAULT_ROUTE_PREFIX,
     STANDARD_OPENAPI_METHODS,
-    apply_host_prefix,
-    apply_route_prefix,
     normalize_route_prefix,
 )
-from azure_functions_openapi.utils import (
-    SUPPORTED_ROUTE_CONSTRAINTS,
-    hoist_inline_defs,
-    model_to_schema,
-    parse_route_template,
-    type_to_schema,
-)
+from azure_functions_openapi.utils import model_to_schema
 
 logger = logging.getLogger(__name__)
+
+_operation_id_for = operation_id_for
+_ensure_default_response = ensure_default_response
+_infer_auth_security = infer_auth_security
 
 
 OPENAPI_VERSION_3_0 = "3.0.0"
@@ -97,42 +110,6 @@ OPENAPI_VERSION_3_2 = "3.2.0"
 DEFAULT_OPENAPI_INFO_DESCRIPTION = (
     "Auto-generated OpenAPI documentation. Markdown supported in descriptions (CommonMark)."
 )
-
-
-# Auth-level inference (#482). Azure Functions declares a per-route auth policy
-# via ``@app.route(auth_level=...)``. When ``infer_auth_level`` is enabled, that
-# policy is translated into an OpenAPI security requirement + scheme so users do
-# not have to repeat it in ``@openapi(...)``. The scheme name is a stable
-# documented constant so downstream tooling can reference it.
-AZURE_FUNCTION_KEY_SCHEME_NAME = "AzureFunctionKey"
-_AZURE_FUNCTION_KEY_SCHEME: dict[str, Any] = {
-    "type": "apiKey",
-    "in": "header",
-    "name": "x-functions-key",
-}
-
-
-def _infer_auth_security(
-    auth_level: Any,
-) -> tuple[list[dict[str, list[str]]], dict[str, dict[str, Any]]] | None:
-    """Map a normalized ``auth_level`` to an OpenAPI (security, scheme) pair.
-
-    ``auth_level`` is the lowercase ``AuthLevel`` value captured on the binding
-    by the bridge scan (``"anonymous"`` / ``"function"`` / ``"admin"``).
-
-    * ``"anonymous"`` -> ``None`` (the endpoint is public; inject nothing).
-    * ``"function"`` / ``"admin"`` -> an ``apiKey`` ``x-functions-key`` scheme.
-      Both levels are satisfied by a function/master key sent in the
-      ``x-functions-key`` header, so they share one scheme.
-    * Anything else (unknown/missing) -> ``None`` so an SDK change never
-      fabricates a wrong requirement.
-    """
-    if auth_level in ("function", "admin"):
-        return (
-            [{AZURE_FUNCTION_KEY_SCHEME_NAME: []}],
-            {AZURE_FUNCTION_KEY_SCHEME_NAME: dict(_AZURE_FUNCTION_KEY_SCHEME)},
-        )
-    return None
 
 
 def get_openapi_registry() -> dict[str, dict[str, Any]]:
@@ -147,83 +124,23 @@ def get_openapi_registry() -> dict[str, dict[str, Any]]:
     return _default_registry.snapshot()
 
 
-def _ensure_default_response(
-    responses: dict[str, Any],
-    schema: dict[str, Any] | None = None,
-) -> None:
-    """Ensure *responses* contains at least one entry.
-
-    If *responses* already contains a concrete (non-``"default"``) entry this
-    function is a no-op.  When it is empty — or contains only the OpenAPI
-    ``"default"`` fallback entry — a generic ``200 Successful Response`` entry is
-    added using *schema* when provided, or a plain ``{type: object}`` schema
-    otherwise, so every operation advertises at least one concrete status.
-
-    Parameters:
-        responses: The responses dict being built for the current operation.
-            Modified **in place**.
-        schema: Optional JSON-Schema dict to embed under
-            ``content.application/json.schema``.  Defaults to
-            ``{"type": "object"}``.
-    """
-    if any(status != "default" for status in responses):
-        return
-    resolved_schema: dict[str, Any] = schema if schema is not None else {"type": "object"}
-    responses["200"] = {
-        "description": "Successful Response",
-        "content": {"application/json": {"schema": resolved_schema}},
-    }
-
-
-def _operation_id_for(
-    provided_id: str | None,
-    method: str,
-    logical_name: str,
-    methods_expanded: bool,
-) -> str:
-    """Return a unique ``operationId`` for one emitted method operation.
-
-    When an explicit ``operation_id`` is provided but the (unspecified) method
-    was auto-expanded to the full HTTP set, the same id would otherwise be
-    reused across every emitted operation, producing duplicate ``operationId``
-    values that violate the OpenAPI spec (an error under ``strict=True`` and
-    rejected by many tools). Suffix the provided id with the method in that
-    case; the auto-generated fallback is already per-method unique.
-    """
-    if provided_id:
-        return f"{provided_id}_{method}" if methods_expanded else provided_id
-    return f"{method}_{logical_name}"
-
-
 def _resolve_media_schema(
     raw_schema: Any,
     components: dict[str, Any],
     hoist_flat_schemas: bool,
 ) -> Any:
-    """Resolve a media-type schema value into an emittable JSON Schema.
-
-    Handles the three shorthands accepted in a ``content.<media>.schema`` or
-    ``content.<media>.itemSchema`` position: a Pydantic ``BaseModel`` subclass,
-    a generic collection alias (e.g. ``list[Model]``), or a raw inline
-    JSON-Schema dict.
-
-    This helper is only ever called from the per-status ``responses=``
-    shorthand (including the raw-type-hint form return-type inference stores),
-    so a model/generic shorthand here always describes a response: generation
-    uses Pydantic's *serialization* mode, matching what the handler's return
-    value actually serializes to rather than what a request body accepts
-    (#783).
-    """
-    if isinstance(raw_schema, type) and issubclass(raw_schema, BaseModel):
-        # Unified per-status model shorthand (#410): resolve the model to a
-        # $ref here, where the components registry is available.
-        return model_to_schema(raw_schema, components, mode="serialization")
-    if get_origin(raw_schema) is not None:
-        # Generic collection alias shorthand (#450), e.g. list[Model]: resolve
-        # via TypeAdapter to a valid array schema; hoist_inline_defs expects a
-        # dict JSON-Schema and would break on a raw alias.
-        return type_to_schema(raw_schema, components, mode="serialization")
-    return hoist_inline_defs(raw_schema, components, hoist_flat=hoist_flat_schemas)
+    return resolve_media_schema(
+        raw_schema,
+        BuildContext(
+            components,
+            GenerationEvents(),
+            OPENAPI_VERSION_3_1,
+            False,
+            hoist_flat_schemas,
+            model_to_schema,
+            2,
+        ),
+    )
 
 
 def generate_openapi_spec(
@@ -363,347 +280,24 @@ def _generate_openapi_result(
         )
         paths: dict[str, dict[str, Any]] = {}
         components: dict[str, Any] = {"schemas": {}}
+        build_context = BuildContext(
+            components,
+            events,
+            openapi_version,
+            strict,
+            hoist_flat_schemas,
+            model_to_schema,
+            3 if collect_diagnostics else 4,
+        )
 
         for func_name, meta in registry_entries.items():
             try:
                 logical_name = meta.get("function_name") or func_name
-                provenance = OperationProvenance.from_entry(meta)
-                # route & method --------------------------------------------------
-                raw_route = (meta.get("route") or logical_name).lstrip("/")
-                # Azure inline constraints (``items/{id:int}``) must not reach the
-                # document: OpenAPI matches a path template variable to a
-                # parameter by name, so the path has to read ``{id}`` while the
-                # constraint becomes that parameter's schema.
-                raw_path, route_constraints = parse_route_template(
-                    f"/{raw_route}", function_name=str(logical_name)
-                )
-                # A route resolved from (or standing in for) an Azure Functions
-                # SDK binding is host-relative and always gets the prefix
-                # prepended (#784): either there was no route at all (fallback
-                # to the function name, Azure's own default), or it was
-                # explicitly marked host-relative by the decorator/bridge scan
-                # (auto-detected from a directly-visible binding, or
-                # backfilled from a binding discovered during a later scan).
-                # Only a route the caller actually passed to
-                # @openapi(route=...) keeps the legacy dedup-on-prefix-match
-                # compatibility behavior.
-                if provenance.host_relative:
-                    path = apply_host_prefix(raw_path, normalized_prefix)
-                else:
-                    path = apply_route_prefix(raw_path, normalized_prefix)
-                # An unspecified method (``None``) expands to the full HTTP set
-                # ONLY when there is binding evidence that the Azure runtime
-                # answers every method (an ``@app.route`` binding that omits
-                # ``methods=``), recorded as ``_expand_all_methods`` at
-                # registration. A bare ``@openapi`` with no binding leaves the
-                # method unresolved and emits a single ``get`` operation, and an
-                # explicit method is emitted as a single operation, unchanged.
-                #
-                # An app scan (``scan_endpoint_metadata``) discovers the binding's
-                # real method set and concretizes ``method`` accordingly -- which
-                # means it can no longer tell auto-expansion apart from a
-                # genuinely explicit single method by itself. The scan preserves
-                # that provenance independently under ``_methods_expanded`` (#781);
-                # prefer it whenever present, and fall back to the ``method is
-                # None`` inference only for entries no scan has ever touched.
-                raw_method = meta.get("method")
-                if provenance.methods_expanded is not None:
-                    methods_to_emit = [str(raw_method).lower()] if raw_method else ["get"]
-                    methods_expanded = provenance.methods_expanded
-                elif raw_method is None:
-                    if provenance.expand_all_methods:
-                        methods_to_emit = list(ALL_HTTP_METHODS)
-                        methods_expanded = True
-                    else:
-                        methods_to_emit = ["get"]
-                        methods_expanded = False
-                else:
-                    methods_to_emit = [str(raw_method).lower()]
-                    methods_expanded = False
+                resolved = resolve_operation(func_name, meta, normalized_prefix)
 
-                # responses -------------------------------------------------------
-                responses: dict[str, Any] = {}
-                for status, detail in meta.get("response", {}).items():
-                    resp = dict(detail)
-                    resp.setdefault("description", "")
-                    resp_content = resp.get("content")
-                    if isinstance(resp_content, dict):
-                        hoisted_content: dict[str, Any] = {}
-                        for media, media_obj in resp_content.items():
-                            if isinstance(media_obj, dict) and any(
-                                key in media_obj for key in _MEDIA_SCHEMA_KEYS
-                            ):
-                                new_media_obj = dict(media_obj)
-                                for schema_key in _MEDIA_SCHEMA_KEYS:
-                                    if schema_key in new_media_obj:
-                                        new_media_obj[schema_key] = _resolve_media_schema(
-                                            new_media_obj[schema_key],
-                                            components,
-                                            hoist_flat_schemas,
-                                        )
-                                if (
-                                    "itemSchema" in new_media_obj
-                                    and openapi_version != OPENAPI_VERSION_3_2
-                                ):
-                                    # itemSchema is an OpenAPI 3.2-only media
-                                    # key; on a pre-3.2 target its streaming
-                                    # semantics are lost. Route this through the
-                                    # same structured downgrade-drop channel used
-                                    # for operation-level drops (#479/#492) so
-                                    # ``collect_spec_warnings`` /
-                                    # ``--fail-on-warnings`` can observe the lost
-                                    # 3.2 contract, and preserve the user-facing
-                                    # RuntimeWarning using the *same* message
-                                    # string (single source, no divergent text).
-                                    downgrade_message = (
-                                        f"Response media type '{media}' for "
-                                        f"function '{func_name}' uses "
-                                        f"'itemSchema', which is an OpenAPI 3.2 "
-                                        f"feature for sequential/streaming media "
-                                        f"types, but the target openapi_version "
-                                        f"is {openapi_version}. The field is "
-                                        f"emitted as-is but may not be understood "
-                                        f"by 3.0/3.1 tooling. Use "
-                                        f"openapi_version='3.2.0' for streaming "
-                                        f"responses."
-                                    )
-                                    generation_drops.append(downgrade_message)
-                                    warnings.warn(
-                                        downgrade_message,
-                                        RuntimeWarning,
-                                        stacklevel=2 if collect_diagnostics else 3,
-                                    )
-                                media_obj = new_media_obj
-                            hoisted_content[media] = media_obj
-                        resp["content"] = hoisted_content
-                    resp_headers = resp.get("headers")
-                    if isinstance(resp_headers, dict):
-                        hoisted_headers: dict[str, Any] = {}
-                        for name, header in resp_headers.items():
-                            if isinstance(header, dict) and "schema" in header:
-                                header = dict(header)
-                                header["schema"] = _resolve_media_schema(
-                                    header["schema"], components, hoist_flat_schemas
-                                )
-                            hoisted_headers[name] = header
-                        resp["headers"] = hoisted_headers
-                    responses[str(status)] = resp
+                responses = build_responses((func_name, meta), resolved, build_context)
 
-                if meta.get("response_model"):
-                    target_status = "200"
-                    for status_key in responses:
-                        key = str(status_key)
-                        if key.isdigit() and 200 <= int(key) < 300:
-                            target_status = key
-                            break
-                    try:
-                        model_schema = model_to_schema(
-                            meta["response_model"], components, mode="serialization"
-                        )
-                        if target_status not in responses:
-                            responses[target_status] = {
-                                "description": "Successful Response",
-                                "content": {"application/json": {"schema": model_schema}},
-                            }
-                        else:
-                            content = responses[target_status].setdefault("content", {})
-                            if not isinstance(content, dict):
-                                content = {}
-                                responses[target_status]["content"] = content
-
-                            json_content = content.setdefault("application/json", {})
-                            if not isinstance(json_content, dict):
-                                json_content = {}
-                                content["application/json"] = json_content
-
-                            json_content.setdefault("schema", model_schema)
-                    except Exception as e:
-                        affected_methods = [method.upper() for method in methods_to_emit]
-                        operation_method = ",".join(affected_methods)
-                        location = f"response {target_status}"
-                        _schema_msg = (
-                            f"Failed to generate schema for {operation_method} {path}, "
-                            f"function '{logical_name}' (registry key '{func_name}'), "
-                            f"{location}: {e}"
-                        )
-                        if strict:
-                            raise OpenAPISpecConfigError(_schema_msg) from e
-                        logger.warning(_schema_msg)
-                        for affected_method in affected_methods:
-                            schema_substitutions.append(
-                                SpecWarning(
-                                    code=WarningCode.SCHEMA_SUBSTITUTION,
-                                    message=(
-                                        "Explicit response model replaced by the default "
-                                        f"response ({e})"
-                                    ),
-                                    function_name=str(logical_name),
-                                    path=path,
-                                    method=affected_method,
-                                    location=location,
-                                )
-                            )
-
-                _ensure_default_response(responses)
-
-                # Method-independent operation pieces, computed once and then
-                # deep-copied per emitted method so the OpenAPI 3.1 conversion
-                # (which mutates operation schemas in place) never aliases across
-                # path-item entries.
-                # parameters ------------------------------------------------------
-                parameters: list[dict[str, Any]] = meta.get("parameters", [])
-                op_parameters: list[dict[str, Any]] | None = None
-                if parameters:
-                    op_parameters = [
-                        {
-                            **param,
-                            "schema": hoist_inline_defs(
-                                param["schema"],
-                                components,
-                                hoist_flat=hoist_flat_schemas,
-                            ),
-                        }
-                        if isinstance(param, dict) and "schema" in param
-                        else param
-                        for param in parameters
-                    ]
-
-                # Inline route constraints become required path parameters, but
-                # never override what the caller declared: an explicit parameter
-                # with an incompatible schema is a contract conflict, not a
-                # default to be silently replaced.
-                route_variables = re.findall(r"\{([^{}]+)\}", raw_path)
-                if route_variables:
-                    declared = {
-                        p["name"]: p
-                        for p in (op_parameters or [])
-                        if isinstance(p, dict) and p.get("in") == "path" and "name" in p
-                    }
-                    for _name in route_variables:
-                        _constraint = route_constraints.get(_name)
-                        _schema = dict(
-                            SUPPORTED_ROUTE_CONSTRAINTS.get(_constraint, {"type": "string"})
-                            if _constraint is not None
-                            else {"type": "string"}
-                        )
-                        _existing = declared.get(_name)
-                        if _existing is None:
-                            if op_parameters is None:
-                                op_parameters = []
-                            op_parameters.append(
-                                {
-                                    "name": _name,
-                                    "in": "path",
-                                    "required": True,
-                                    "schema": _schema,
-                                }
-                            )
-                            continue
-                        if _constraint is not None and _existing.get("schema") not in (
-                            None,
-                            _schema,
-                        ):
-                            _conflict = (
-                                f"Path parameter '{_name}' in {func_name} declares "
-                                f"{_existing.get('schema')!r} but the route constrains it "
-                                f"to ':{_constraint}' ({_schema!r}); keeping the explicit schema"
-                            )
-                            if strict:
-                                raise OpenAPISpecConfigError(_conflict)
-                            logger.warning(_conflict)
-                        elif _existing.get("schema") is None:
-                            _existing["schema"] = _schema
-
-                # querystring (OpenAPI 3.2 only) ---------------------------------
-                qs_model = meta.get("querystring_model")
-                qs_schema = meta.get("querystring_schema")
-                has_querystring = qs_model is not None or qs_schema is not None
-
-                # Count querystring entries supplied through the raw
-                # ``parameters`` escape hatch so gating/validation covers both
-                # the dedicated ``querystring=`` surface and manual parameters.
-                raw_querystring_count = sum(
-                    1
-                    for p in (op_parameters or [])
-                    if isinstance(p, dict) and p.get("in") == "querystring"
-                )
-                total_querystring = raw_querystring_count + (1 if has_querystring else 0)
-
-                if total_querystring and openapi_version != OPENAPI_VERSION_3_2:
-                    raise OpenAPISpecConfigError(
-                        f"querystring parameters require openapi_version="
-                        f"'{OPENAPI_VERSION_3_2}', got '{openapi_version}' "
-                        f"(function '{logical_name}')."
-                    )
-
-                if has_querystring:
-                    qs_media_type = meta.get(
-                        "querystring_media_type", "application/x-www-form-urlencoded"
-                    )
-                    if qs_model is not None:
-                        qs_resolved = model_to_schema(qs_model, components, mode="validation")
-                    else:
-                        qs_resolved = hoist_inline_defs(
-                            qs_schema, components, hoist_flat=hoist_flat_schemas
-                        )
-                    # OpenAPI 3.2 requires ``name`` on every Parameter Object,
-                    # including ``in: querystring`` where the value plays no part
-                    # in serialization. A fixed, non-empty name keeps the output
-                    # deterministic and satisfies the schema.
-                    qs_param = {
-                        "name": "querystring",
-                        "in": "querystring",
-                        "content": {qs_media_type: {"schema": qs_resolved}},
-                    }
-                    if op_parameters is None:
-                        op_parameters = []
-                    op_parameters.append(qs_param)
-
-                # Validation: querystring must not coexist with 'query' params,
-                # and at most one querystring parameter may appear per operation.
-                if op_parameters:
-                    has_query_param = any(
-                        isinstance(p, dict) and p.get("in") == "query" for p in op_parameters
-                    )
-                    qs_total = sum(
-                        1
-                        for p in op_parameters
-                        if isinstance(p, dict) and p.get("in") == "querystring"
-                    )
-                    if qs_total > 1:
-                        raise OpenAPISpecConfigError(
-                            f"Operation for '{logical_name}' declares multiple "
-                            f"'querystring' parameters; at most one is allowed."
-                        )
-                    if qs_total and has_query_param:
-                        raise OpenAPISpecConfigError(
-                            f"Operation for '{logical_name}' mixes 'query' and "
-                            f"'querystring' parameters, which OpenAPI 3.2 forbids."
-                        )
-                    for _p in op_parameters:
-                        if not (isinstance(_p, dict) and _p.get("in") == "querystring"):
-                            continue
-                        _where = f"Operation for '{logical_name}'"
-                        if not _p.get("name"):
-                            raise OpenAPISpecConfigError(
-                                f"{_where} declares a 'querystring' parameter without a "
-                                f"non-empty 'name'; OpenAPI 3.2 requires one on every "
-                                f"Parameter Object."
-                            )
-                        if "schema" in _p:
-                            raise OpenAPISpecConfigError(
-                                f"{_where} declares 'querystring' parameter "
-                                f"'{_p['name']}' with 'schema'; OpenAPI 3.2 requires "
-                                f"'content' for this location."
-                            )
-                        _content = _p.get("content")
-                        if not isinstance(_content, dict) or len(_content) != 1:
-                            raise OpenAPISpecConfigError(
-                                f"{_where} declares 'querystring' parameter "
-                                f"'{_p['name']}' whose 'content' must carry exactly one "
-                                f"media type (found "
-                                f"{len(_content) if isinstance(_content, dict) else 0})."
-                            )
+                op_parameters = build_parameters((func_name, meta), resolved, build_context)
 
                 # security --------------------------------------------------------
                 security: list[dict[str, list[str]]] = meta.get("security", [])
@@ -717,130 +311,19 @@ def _generate_openapi_result(
                     if _inferred is not None:
                         security = _inferred[0]
 
-                # requestBody schema (POST/PUT/PATCH/DELETE) ----------------------
-                request_body_obj: dict[str, Any] | None = None
-                required = meta.get("request_body_required", True)
-                if meta.get("request_body"):
-                    request_body_obj = {
-                        "required": required,
-                        "content": {
-                            "application/json": {
-                                "schema": hoist_inline_defs(
-                                    meta["request_body"],
-                                    components,
-                                    hoist_flat=hoist_flat_schemas,
-                                )
-                            }
-                        },
-                    }
-                elif meta.get("request_model"):
-                    try:
-                        request_body_obj = {
-                            "required": required,
-                            "content": {
-                                "application/json": {
-                                    "schema": model_to_schema(
-                                        meta["request_model"], components, mode="validation"
-                                    )
-                                }
-                            },
-                        }
-                    except Exception as e:
-                        affected_methods = [
-                            method.upper()
-                            for method in methods_to_emit
-                            if method in {"post", "put", "patch", "query"}
-                        ]
-                        operation_method = ",".join(affected_methods)
-                        location = "request body"
-                        _schema_msg = (
-                            f"Failed to generate schema for {operation_method} {path}, "
-                            f"function '{logical_name}' (registry key '{func_name}'), "
-                            f"{location}: {e}"
-                        )
-                        if strict:
-                            raise OpenAPISpecConfigError(_schema_msg) from e
-                        logger.warning(_schema_msg)
-                        for affected_method in affected_methods:
-                            schema_substitutions.append(
-                                SpecWarning(
-                                    code=WarningCode.SCHEMA_SUBSTITUTION,
-                                    message=(
-                                        "Explicit request model replaced by a generic "
-                                        f"object schema ({e})"
-                                    ),
-                                    function_name=str(logical_name),
-                                    path=path,
-                                    method=affected_method,
-                                    location=location,
-                                )
-                            )
-                        request_body_obj = {
-                            "required": required,
-                            "content": {"application/json": {"schema": {"type": "object"}}},
-                        }
+                request_body_obj = build_request_body((func_name, meta), resolved, build_context)
 
-                for method in methods_to_emit:
-                    body_methods = {"post", "put", "patch", "delete", "query"}
-                    if (
-                        not methods_expanded
-                        and meta.get("request_model") is not None
-                        and method not in body_methods
-                    ):
-                        _bodyless_message = (
-                            f"{func_name}: explicit request model dropped from bodyless "
-                            f"operation {method.upper()} {path}"
-                        )
-                        if strict:
-                            raise OpenAPISpecConfigError(_bodyless_message)
-                        schema_substitutions.append(
-                            SpecWarning(
-                                code=WarningCode.SCHEMA_SUBSTITUTION,
-                                message=_bodyless_message,
-                                function_name=str(logical_name),
-                                path=path,
-                                method=method.upper(),
-                                location="request body",
-                            )
-                        )
-
-                    # operation object --------------------------------------------
-                    op: dict[str, Any] = {
-                        "summary": meta.get("summary", ""),
-                        "description": meta.get("description", ""),
-                        "operationId": _operation_id_for(
-                            meta.get("operation_id"), method, logical_name, methods_expanded
-                        ),
-                        "tags": copy.deepcopy(meta["tags"]) if meta.get("tags") else ["default"],
-                        "responses": copy.deepcopy(responses),
-                    }
-                    if op_parameters is not None:
-                        op["parameters"] = copy.deepcopy(op_parameters)
-                    if security_declared or security:
-                        op["security"] = copy.deepcopy(security)
-
-                    # requestBody: only body-bearing methods, and never on an
-                    # auto-expanded GET/HEAD/DELETE (OpenAPI leaves the body
-                    # undefined there and many tools reject it). ``query`` (3.2)
-                    # is safe/idempotent but explicitly carries a request
-                    # payload, so it is body-bearing too.
-                    if methods_expanded:
-                        body_methods -= BODYLESS_HTTP_METHODS
-                    if request_body_obj is not None and method in body_methods:
-                        op["requestBody"] = copy.deepcopy(request_body_obj)
-
-                    # merge into paths — detect duplicate path+method registrations
-                    path_item = paths.setdefault(path, {})
-                    if method in path_item:
-                        _dup_msg = (
-                            f"Duplicate operation: {method.upper()} {path} — "
-                            "only the last @openapi registration will appear in the spec"
-                        )
-                        if strict:
-                            raise OpenAPISpecConfigError(_dup_msg)
-                        logger.warning("OpenAPI spec: %s", _dup_msg)
-                        duplicate_operations.append((method, path))
-                    path_item[method] = op
+                emit_operations(
+                    (func_name, meta),
+                    resolved,
+                    OperationParts(
+                        responses, op_parameters, security, security_declared, request_body_obj
+                    ),
+                    paths=paths,
+                    events=events,
+                    strict=strict,
+                    logger=logger,
+                )
 
             except OpenAPISpecConfigError:
                 # Configuration contract violations (e.g. querystring misuse)
@@ -866,21 +349,7 @@ def _generate_openapi_result(
             "paths": paths,
         }
 
-        lossy_conversion_warnings: list[str] = []
-        if openapi_version in (OPENAPI_VERSION_3_1, OPENAPI_VERSION_3_2):
-            spec["info"]["summary"] = title
-            _convert_operation_schemas_to_3_1(paths)
-        elif openapi_version == OPENAPI_VERSION_3_0:
-            # Down-convert path-level inline schemas (inferred and explicit
-            # ``responses=``/``requests=``) so nested Pydantic nullability is
-            # emitted as valid 3.0 ``nullable: true`` rather than the 3.1-only
-            # ``anyOf: [T, {type: null}]`` idiom (#562). ``components["schemas"]``
-            # is still in its original (pre-3.0-conversion) form at this point --
-            # exactly what a nullable ``$ref`` needs to resolve against (#782).
-            lossy_conversion_warnings.extend(
-                _convert_operation_schemas_to_3_0(paths, components.get("schemas"))
-            )
-            lossy_conversion_warnings.extend(_check_operation_schemas_3_0_compatible(paths, strict))
+        lossy_conversion_warnings = convert_inline_schemas(spec, components, strict)
 
         # Top-level and info metadata passthrough (#494). Each field is emitted
         # only when supplied; contact/license nest under ``info`` while
@@ -896,56 +365,14 @@ def _generate_openapi_result(
         if tags is not None:
             spec["tags"] = copy.deepcopy(tags)
 
-        # Merge security schemes: explicit param + per-operation schemes from registry.
-        # Raises OpenAPISpecConfigError on collision (same name, different definition).
-        all_security_schemes: dict[str, dict[str, Any]] = {}
-        if security_schemes:
-            all_security_schemes.update(copy.deepcopy(security_schemes))
-        for _fn, meta in registry_entries.items():
-            scheme = meta.get("security_scheme")
-            if isinstance(scheme, dict):
-                for name, definition in scheme.items():
-                    if name in all_security_schemes and all_security_schemes[name] != definition:
-                        raise OpenAPISpecConfigError(
-                            f"Conflicting security scheme definition for '{name}': "
-                            f"existing={all_security_schemes[name]!r}, "
-                            f"new={definition!r}"
-                        )
-                    all_security_schemes[name] = copy.deepcopy(definition)
-            # Add the inferred Azure function-key scheme for operations that
-            # relied on auth_level inference (#482). Only when the operation
-            # declared neither explicit security nor an explicit scheme, and
-            # only if the name is free — a user scheme of the same name always
-            # wins (no collision error is raised for the inferred default).
-            if (
-                infer_auth_level
-                and not meta.get("_security_declared")
-                and not meta.get("security_scheme")
-            ):
-                _inferred = _infer_auth_security(meta.get("_auth_level"))
-                if _inferred is not None:
-                    for name, definition in _inferred[1].items():
-                        all_security_schemes.setdefault(name, definition)
+        all_security_schemes = build_security_schemes(
+            registry_entries, security_schemes, infer_auth_level
+        )
 
         if all_security_schemes:
             components["securitySchemes"] = all_security_schemes
 
-        if components.get("schemas"):
-            if openapi_version in (OPENAPI_VERSION_3_1, OPENAPI_VERSION_3_2):
-                components["schemas"] = _convert_schemas_to_3_1(components["schemas"])
-            elif openapi_version == OPENAPI_VERSION_3_0:
-                # Down-convert nullable component schemas to valid 3.0 form
-                # (#562) before the compatibility audit, so faithfully
-                # convertible nullability no longer trips the warn/strict path.
-                components["schemas"], component_lossy_warnings = _convert_schemas_to_3_0(
-                    components["schemas"]
-                )
-                lossy_conversion_warnings.extend(component_lossy_warnings)
-                lossy_conversion_warnings.extend(
-                    _check_schemas_3_0_compatible(components["schemas"], strict)
-                )
-        if components.get("schemas") or components.get("securitySchemes"):
-            spec["components"] = components
+        lossy_conversion_warnings.extend(convert_components(spec, components, strict))
 
         spec = _normalize_spec_output(spec)
 
