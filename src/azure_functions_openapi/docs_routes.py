@@ -18,7 +18,12 @@ from azure_functions_openapi.routes import (
     apply_host_prefix,
     normalize_route_prefix,
 )
-from azure_functions_openapi.swagger_ui import _DEFAULT_HSTS, render_swagger_ui
+from azure_functions_openapi.swagger_ui import (
+    _DEFAULT_HSTS,
+    _SWAGGER_UI_CDN_BASE,
+    _asset_source,
+    render_swagger_ui,
+)
 
 DocsHandler = Callable[[func.HttpRequest], func.HttpResponse]
 RouteApp = func.FunctionApp | func.Blueprint
@@ -56,6 +61,7 @@ def register_openapi_routes(
     hsts: str | None = _DEFAULT_HSTS,
     send_requested_with_header: bool = True,
     cache_spec: bool = False,
+    asset_base_url: str = _SWAGGER_UI_CDN_BASE,
 ) -> DocsRoutes:
     """Register opt-in JSON, YAML, and Swagger UI routes on ``app``.
 
@@ -80,8 +86,10 @@ def register_openapi_routes(
     ``"/api"``. Any explicit string, including ``"auto"`` (the literal ``/auto`` prefix), is
     used as given and never resolved.
 
-    ``hsts`` and ``send_requested_with_header`` are forwarded to
+    ``hsts``, ``send_requested_with_header`` and ``asset_base_url`` are forwarded to
     :func:`render_swagger_ui` for the docs page; see it for host and subdomain scope.
+    Caller-hosted asset URLs are used verbatim, independently of ``route_prefix``;
+    this helper does not register static-asset routes.
 
     The JSON and YAML handlers send a strong ``ETag`` and honor ``If-None-Match`` (a list of
     tags, weak tags and ``*``), answering ``304`` with an empty body. They send
@@ -91,6 +99,7 @@ def register_openapi_routes(
     ``routes.invalidate_cache()`` after the app, registry or options change. A failed render
     is never cached and the next request retries.
     """
+    _asset_source(asset_base_url)
     routes = (json_route, yaml_route, docs_route)
     for route in routes:
         if not route.strip() or route.startswith("/"):
@@ -194,6 +203,7 @@ def register_openapi_routes(
             forward_page_key_header=protected and docs_key_forwarding == "header",
             hsts=hsts,
             send_requested_with_header=send_requested_with_header,
+            asset_base_url=asset_base_url,
         )
 
     registered_json = _register_handler(app, openapi_json, json_route, auth_level, name_prefix)

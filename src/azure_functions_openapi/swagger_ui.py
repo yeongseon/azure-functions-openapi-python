@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import secrets
+from urllib.parse import urlsplit
 
 from azure.functions import HttpResponse
 
@@ -27,6 +28,31 @@ _SWAGGER_UI_BUNDLE_SRI = "sha384-FgJpbEfGqpFeiFJh0+HNvyohx84XMd+IwgPyxJxjuDFMHVY
 _DEFAULT_HSTS = "max-age=31536000; includeSubDomains"
 
 
+class SwaggerAssetSourceError(ValueError):
+    """An asset source cannot safely be used in HTML and CSP."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"asset_base_url {reason}")
+
+
+def _asset_source(base: str) -> tuple[str, str]:
+    if not re.fullmatch(r"[a-zA-Z0-9/_\-.~:%@\[\]]+", base):
+        raise SwaggerAssetSourceError("must be a root-relative path or absolute HTTPS directory")
+    try:
+        parts = urlsplit(base)
+        port = parts.port
+    except ValueError as error:
+        raise SwaggerAssetSourceError("has an invalid host or port") from error
+    if base.startswith("/") and not base.startswith("//"):
+        return base.rstrip("/"), ""
+    if not base.startswith("https://") or not parts.hostname or parts.username is not None:
+        raise SwaggerAssetSourceError("must be a root-relative path or absolute HTTPS directory")
+    if port is not None and port == 0:
+        raise SwaggerAssetSourceError("has an invalid port")
+    return base.rstrip("/"), f" https://{parts.netloc}"
+
+
 def render_swagger_ui(
     title: str = "API Documentation",
     openapi_url: str = "/api/openapi.json",
@@ -36,6 +62,7 @@ def render_swagger_ui(
     forward_page_key_header: bool = False,
     hsts: str | None = _DEFAULT_HSTS,
     send_requested_with_header: bool = True,
+    asset_base_url: str = _SWAGGER_UI_CDN_BASE,
 ) -> HttpResponse:
     """
     Render Swagger UI with enhanced security headers and CSP protection.
@@ -54,19 +81,25 @@ def render_swagger_ui(
             HTTP, or that set HSTS at their own edge, should pass a narrower value or ``None``.
         send_requested_with_header: Add ``X-Requested-With: XMLHttpRequest`` to Swagger UI
             requests (default). Pass ``False`` where a CORS policy would reject the header.
+        asset_base_url: Root-relative or absolute HTTPS directory containing the exact pinned
+            ``swagger-ui.css`` and ``swagger-ui-bundle.js`` bytes. Defaults to jsDelivr.
+            SRI remains enforced; the default CSP allows only the selected asset origin.
+            Assets are caller-hosted, not bundled or registered by this package.
 
     Returns:
         HttpResponse with Swagger UI HTML and security headers
     """
+    asset_base, asset_origin = _asset_source(asset_base_url)
+    safe_asset_base = html.escape(asset_base, quote=True)
     nonce = secrets.token_urlsafe(16)
 
     # Enhanced CSP policy for better security
     default_csp = (
         "default-src 'self'; "
-        f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
-        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        f"script-src 'self' 'nonce-{nonce}'{asset_origin}; "
+        f"style-src 'self' 'unsafe-inline'{asset_origin}; "
         "img-src 'self' data: https:; "
-        "font-src 'self' https://cdn.jsdelivr.net; "
+        f"font-src 'self'{asset_origin}; "
         "connect-src 'self'; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
@@ -147,11 +180,11 @@ def render_swagger_ui(
               type="text/css"
               integrity="{_SWAGGER_UI_CSS_SRI}"
               crossorigin="anonymous"
-              href="{_SWAGGER_UI_CDN_BASE}/swagger-ui.css" />
+              href="{safe_asset_base}/swagger-ui.css" />
       </head>
       <body>
         <div id="swagger-ui"></div>
-        {page_key_script}<script src="{_SWAGGER_UI_CDN_BASE}/swagger-ui-bundle.js"
+        {page_key_script}<script src="{safe_asset_base}/swagger-ui-bundle.js"
                 integrity="{_SWAGGER_UI_BUNDLE_SRI}"
                 crossorigin="anonymous"></script>
         <script nonce="{nonce}">
