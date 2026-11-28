@@ -1,5 +1,8 @@
 # Configuration
 
+For opt-in public-client Entra authorization-code sign-in, see
+[Swagger OAuth setup](swagger-oauth.md), including PKCE, scopes and callback routing.
+
 This guide covers configuration points across:
 
 - `@openapi` decorator parameters
