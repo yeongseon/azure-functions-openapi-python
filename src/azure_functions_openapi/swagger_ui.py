@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 from azure.functions import HttpResponse
 
+from azure_functions_openapi.swagger_oauth import SwaggerOAuthConfig
+
 logger = logging.getLogger(__name__)
 
 # Pinned to avoid supply-chain drift from the unpinned `latest` tag on jsDelivr.
@@ -63,6 +65,7 @@ def render_swagger_ui(
     hsts: str | None = _DEFAULT_HSTS,
     send_requested_with_header: bool = True,
     asset_base_url: str = _SWAGGER_UI_CDN_BASE,
+    oauth: SwaggerOAuthConfig | None = None,
 ) -> HttpResponse:
     """
     Render Swagger UI with enhanced security headers and CSP protection.
@@ -85,11 +88,19 @@ def render_swagger_ui(
             ``swagger-ui.css`` and ``swagger-ui-bundle.js`` bytes. Defaults to jsDelivr.
             SRI remains enforced; the default CSP allows only the selected asset origin.
             Assets are caller-hosted, not bundled or registered by this package.
+        oauth: Opt-in public-client OAuth settings with mandatory PKCE. The caller must
+            serve the same-origin callback and declare an authorizationCode security scheme.
 
     Returns:
         HttpResponse with Swagger UI HTML and security headers
     """
     asset_base, asset_origin = _asset_source(asset_base_url)
+    oauth_origin = f" {oauth.token_origin}" if oauth is not None else ""
+    oauth_redirect = (
+        f"oauth2RedirectUrl: {json.dumps(oauth.redirect_uri)}," if oauth is not None else ""
+    )
+    oauth_script = oauth.init_script() if oauth is not None else ""
+    oauth_interceptor = oauth.request_interceptor() if oauth is not None else ""
     safe_asset_base = html.escape(asset_base, quote=True)
     nonce = secrets.token_urlsafe(16)
 
@@ -100,7 +111,7 @@ def render_swagger_ui(
         f"style-src 'self' 'unsafe-inline'{asset_origin}; "
         "img-src 'self' data: https:; "
         f"font-src 'self'{asset_origin}; "
-        "connect-src 'self'; "
+        f"connect-src 'self'{oauth_origin}; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
         "form-action 'self'"
@@ -191,6 +202,7 @@ def render_swagger_ui(
           // Enhanced security configuration
           const ui = SwaggerUIBundle({{
             url: {safe_url_js},
+            {oauth_redirect}
             dom_id: '#swagger-ui',
             presets: [SwaggerUIBundle.presets.apis],
             layout: 'BaseLayout',
@@ -198,11 +210,12 @@ def render_swagger_ui(
             tryItOutEnabled: true,
             supportedSubmitMethods: ['get', 'post', 'put', 'delete', 'patch', 'head', 'options'],
             requestInterceptor: function(request) {{
-{requested_with_line}{key_interceptor}
+{requested_with_line}{key_interceptor}{oauth_interceptor}
               return request;
             }},
             {response_interceptor}
           }});
+          {oauth_script}
         </script>
       </body>
     </html>

@@ -62,6 +62,16 @@ selected: it would enlarge distributions and require Apache-2.0 license/notice
 packaging plus a coordinated JavaScript upgrade lifecycle. Caller-hosted assets
 must preserve upstream notices and match this package's version and hashes.
 
+Opt-in Swagger OAuth configuration is separate from OpenAPI security metadata.
+`swagger_oauth.py` owns the public-client configuration and authorization-code
+popup callback; Swagger owns PKCE generation and token redemption. The callback
+rejects mismatched state before redemption (unlike the stock upstream callback),
+consumes the pending attempt once and never renders request parameters. The route
+helper registers an anonymous callback only for OAuth-enabled docs; an explicit
+external HTTPS redirect URI avoids trusting proxy headers. Token CSP permissions
+are limited to the configured endpoint origin. Runtime authentication, consent,
+SPA registration and proxy exposure remain caller responsibilities.
+
 An explicit Python `app=` or CLI `module:variable` selects an app-scoped registry.
 Discovery reuses the existing seed-on-scan mechanism, copying decorator metadata
 by canonical handler identity and reconciling only the selected app's bindings.

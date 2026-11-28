@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from azure_functions_openapi.swagger_oauth import SwaggerOAuthConfig, render_swagger_oauth_redirect
 from azure_functions_openapi.swagger_ui import render_swagger_ui
 
 
@@ -100,6 +101,57 @@ def test_real_swagger_bundle_rejects_key_bearing_redirects(
         env=environment,
     )
     # Then: transport logs and Swagger's UI must show fail-closed behavior (or normal success).
+    assert result.returncode == 0, result.stdout + result.stderr
+    print(result.stdout)
+
+
+@pytest.mark.browser
+@pytest.mark.browser_cdn
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "success",
+        "state-mismatch",
+        "cancel",
+        "token-error",
+        "popup-close",
+        "endpoint-mismatch",
+        "secret",
+        "missing-code",
+        "duplicate-code",
+    ],
+)
+def test_swagger_authorization_code_flow_in_chromium(
+    scenario: str, browser_toolchain: tuple[str, Path]
+) -> None:
+    node, package = browser_toolchain
+    response = render_swagger_ui(
+        oauth=SwaggerOAuthConfig(
+            client_id="public-client",
+            redirect_uri="https://docs.example/api/docs/callback",
+            token_url="https://login.example/token",
+            scopes=("api://orders/read",),
+        ),
+        asset_base_url="/swagger",
+    )
+    callback = render_swagger_oauth_redirect()
+    payload = json.dumps(
+        {
+            "html": response.get_body().decode(),
+            "headers": dict(response.headers),
+            "callback": callback.get_body().decode(),
+            "callbackHeaders": dict(callback.headers),
+            "scenario": scenario,
+        }
+    )
+    result = subprocess.run(
+        [node, str(Path(__file__).with_name("swagger_oauth_browser.cjs")), str(package)],
+        input=payload,
+        text=True,
+        capture_output=True,
+        timeout=120,
+        env=dict(os.environ),
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     print(result.stdout)
 

@@ -18,6 +18,10 @@ from azure_functions_openapi.routes import (
     apply_host_prefix,
     normalize_route_prefix,
 )
+from azure_functions_openapi.swagger_oauth import (
+    SwaggerOAuthConfig,
+    render_swagger_oauth_redirect,
+)
 from azure_functions_openapi.swagger_ui import (
     _DEFAULT_HSTS,
     _SWAGGER_UI_CDN_BASE,
@@ -41,6 +45,7 @@ class DocsRoutes:
     yaml: DocsHandler | None
     docs: DocsHandler | None
     invalidate_cache: Callable[[], None] = _noop
+    oauth_redirect: DocsHandler | None = None
 
 
 def register_openapi_routes(
@@ -62,6 +67,8 @@ def register_openapi_routes(
     send_requested_with_header: bool = True,
     cache_spec: bool = False,
     asset_base_url: str = _SWAGGER_UI_CDN_BASE,
+    oauth: SwaggerOAuthConfig | None = None,
+    oauth_redirect_route: str = "docs/oauth2-redirect",
 ) -> DocsRoutes:
     """Register opt-in JSON, YAML, and Swagger UI routes on ``app``.
 
@@ -91,6 +98,11 @@ def register_openapi_routes(
     Caller-hosted asset URLs are used verbatim, independently of ``route_prefix``;
     this helper does not register static-asset routes.
 
+    ``oauth`` adds an anonymous GET callback at ``oauth_redirect_route`` and configures
+    public-client PKCE sign-in. Supply an exact external HTTPS SPA redirect URI, including
+    proxy prefixes. OAuth authorizes API calls, not documentation access; see
+    ``docs/swagger-oauth.md`` for Entra registration and browser verification limits.
+
     The JSON and YAML handlers send a strong ``ETag`` and honor ``If-None-Match`` (a list of
     tags, weak tags and ``*``), answering ``304`` with an empty body. They send
     ``Cache-Control: no-cache`` (``private, no-cache`` for protected routes), so clients
@@ -100,7 +112,9 @@ def register_openapi_routes(
     is never cached and the next request retries.
     """
     _asset_source(asset_base_url)
-    routes = (json_route, yaml_route, docs_route)
+    routes: tuple[str, ...] = (json_route, yaml_route, docs_route)
+    if oauth is not None:
+        routes += (oauth_redirect_route,)
     for route in routes:
         if not route.strip() or route.startswith("/"):
             raise ValueError("Documentation routes must be non-empty and omit the leading slash")
@@ -204,16 +218,28 @@ def register_openapi_routes(
             hsts=hsts,
             send_requested_with_header=send_requested_with_header,
             asset_base_url=asset_base_url,
+            oauth=oauth,
         )
+
+    def oauth_redirect(req: func.HttpRequest) -> func.HttpResponse:
+        return render_swagger_oauth_redirect(hsts=hsts)
 
     registered_json = _register_handler(app, openapi_json, json_route, auth_level, name_prefix)
     registered_yaml = _register_handler(app, openapi_yaml, yaml_route, auth_level, name_prefix)
     registered_docs = _register_handler(app, swagger_ui, docs_route, auth_level, name_prefix)
+    registered_redirect = (
+        _register_handler(
+            app, oauth_redirect, oauth_redirect_route, func.AuthLevel.ANONYMOUS, name_prefix
+        )
+        if oauth is not None
+        else None
+    )
     return DocsRoutes(
         json=registered_json,
         yaml=registered_yaml,
         docs=registered_docs,
         invalidate_cache=invalidate_cache,
+        oauth_redirect=registered_redirect,
     )
 
 
