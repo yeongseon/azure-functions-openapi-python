@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local endpoint producer conformance, revision 1",
+  "$comment": "Test-only snapshot of the documented convention, not a runtime validator or hosted toolkit schema. Embedded JSON Schema stays producer-owned.",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"enum": [1, 2], "type": "integer"},
+    "request_body": {"type": ["object", "null"]},
+    "request_body_required": {"type": "boolean"},
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "in", "schema"],
+        "properties": {
+          "name": {"type": "string"},
+          "in": {"enum": ["query", "path", "header", "cookie"]},
+          "required": {"type": "boolean"},
+          "schema": {"type": "object"}
+        }
+      }
+    },
+    "responses": {}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "version": {"const": 1},
+        "responses": {
+          "type": ["object", "null"],
+          "propertyNames": {"pattern": "^[2-5][0-9]{2}$"},
+          "additionalProperties": {"$ref": "#/$defs/responseV1"}
+        }
+      }
+    },
+    {
+      "properties": {
+        "version": {"const": 2},
+        "responses": {
+          "type": ["object", "null"],
+          "propertyNames": {"pattern": "^[2-5][0-9]{2}$"},
+          "additionalProperties": {"$ref": "#/$defs/responseV2"},
+          "properties": {
+            "204": {"properties": {"content": {"maxProperties": 0}}},
+            "205": {"properties": {"content": {"maxProperties": 0}}},
+            "304": {"properties": {"content": {"maxProperties": 0}}}
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "responseV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {"type": "string"},
+        "schema": {"type": ["object", "null"]}
+      }
+    },
+    "media": {
+      "type": "object",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {"schema": {"type": "object"}}
+    },
+    "header": {
+      "type": "object",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"type": "object"},
+        "description": {"type": "string"}
+      }
+    },
+    "responseV2": {
+      "type": "object",
+      "required": ["content"],
+      "additionalProperties": false,
+      "properties": {
+        "description": {"type": "string"},
+        "content": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+$"},
+          "additionalProperties": {"$ref": "#/$defs/media"}
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+            "not": {"pattern": "^[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Tt][Yy][Pp][Ee]$"}
+          },
+          "additionalProperties": {"$ref": "#/$defs/header"}
+        }
+      }
+    }
+  }
+}
