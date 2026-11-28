@@ -13,6 +13,7 @@ from azure_functions_openapi._endpoint_contract import (
     SUPPORTED_ENDPOINT_VERSIONS,
     read_v2_responses,
 )
+from azure_functions_openapi._operation_provenance import OperationProvenance
 from azure_functions_openapi._warnings import WarningCode
 from azure_functions_openapi.decorator import (
     _infer_doc_metadata,
@@ -389,7 +390,7 @@ def _find_model_conflict(
     # An inferred response (P1-A return-type inference) is the lowest-precedence
     # source, so it never conflicts with discovered validation metadata — the
     # latter simply supersedes it in :func:`_merge_into_existing`.
-    response_inferred = bool(existing.get("_response_inferred"))
+    response_inferred = OperationProvenance.from_entry(existing).response_inferred
 
     # Check both sides declare SOME request contract before resolving either
     # schema: with only one side declaring request_body/request_model (e.g.
@@ -454,7 +455,7 @@ def _merge_into_existing(existing: dict[str, Any], discovered: dict[str, Any]) -
     # Return-type inference (P1-A) is the lowest-precedence response source. When
     # discovered validation/explicit metadata carries any response, it supersedes
     # the inferred one entirely rather than gap-filling around it.
-    if existing.get("_response_inferred") and (
+    if OperationProvenance.from_entry(existing).response_inferred and (
         discovered.get("response_model") or discovered.get("response")
     ):
         existing["response_model"] = None

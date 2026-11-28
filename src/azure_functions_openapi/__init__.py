@@ -5,6 +5,7 @@ import warnings
 
 import yaml
 
+from azure_functions_openapi._operation_provenance import OperationProvenance, RouteOrigin
 from azure_functions_openapi._warnings import SpecWarning, WarningCode
 import azure_functions_openapi.bridge as _bridge
 from azure_functions_openapi.decorator import (
@@ -54,7 +55,7 @@ def _prepare_generation(
             function_name=entry.get("function_name") or key,
         )
         for key, entry in active_registry.snapshot().items()
-        if entry.get("route") is None and not entry.get("_route_evidence")
+        if OperationProvenance.from_entry(entry).route_origin is RouteOrigin.FALLBACK
     )
     for item in unresolved:
         warnings.warn(item.message, RuntimeWarning, stacklevel=3)

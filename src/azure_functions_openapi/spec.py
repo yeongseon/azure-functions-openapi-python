@@ -15,6 +15,7 @@ import yaml
 
 from azure_functions_openapi._generation_events import GenerationEvents
 from azure_functions_openapi._generation_result import GenerationResult
+from azure_functions_openapi._operation_provenance import OperationProvenance
 from azure_functions_openapi._schema_version_conversion import (
     _MEDIA_SCHEMA_KEYS as _MEDIA_SCHEMA_KEYS,
 )
@@ -366,6 +367,7 @@ def _generate_openapi_result(
         for func_name, meta in registry_entries.items():
             try:
                 logical_name = meta.get("function_name") or func_name
+                provenance = OperationProvenance.from_entry(meta)
                 # route & method --------------------------------------------------
                 raw_route = (meta.get("route") or logical_name).lstrip("/")
                 # Azure inline constraints (``items/{id:int}``) must not reach the
@@ -385,7 +387,7 @@ def _generate_openapi_result(
                 # Only a route the caller actually passed to
                 # @openapi(route=...) keeps the legacy dedup-on-prefix-match
                 # compatibility behavior.
-                if meta.get("route") is None or meta.get("_route_host_relative"):
+                if provenance.host_relative:
                     path = apply_host_prefix(raw_path, normalized_prefix)
                 else:
                     path = apply_route_prefix(raw_path, normalized_prefix)
@@ -405,11 +407,11 @@ def _generate_openapi_result(
                 # prefer it whenever present, and fall back to the ``method is
                 # None`` inference only for entries no scan has ever touched.
                 raw_method = meta.get("method")
-                if "_methods_expanded" in meta:
+                if provenance.methods_expanded is not None:
                     methods_to_emit = [str(raw_method).lower()] if raw_method else ["get"]
-                    methods_expanded = bool(meta["_methods_expanded"])
+                    methods_expanded = provenance.methods_expanded
                 elif raw_method is None:
-                    if meta.get("_expand_all_methods"):
+                    if provenance.expand_all_methods:
                         methods_to_emit = list(ALL_HTTP_METHODS)
                         methods_expanded = True
                     else:
