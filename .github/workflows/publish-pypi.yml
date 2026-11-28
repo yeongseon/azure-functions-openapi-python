@@ -321,6 +321,17 @@ jobs:
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: python3 -m tools.release_audit check-published "$RELEASE_TAG" --wait-minutes 10
 
+      - name: Download the exact tested distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Verify PyPI serves the tested candidate bytes
+        env:
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        run: python3 -m tools.release_candidate check-files "$RELEASE_TAG"
+
   # When any gate fails nothing is uploaded, yet the GitHub Release for this tag already exists.
   # Say so where the maintainer is looking. Informational only: the failed gate already fails
   # this run, and this job holds no token.

@@ -23,6 +23,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_run:
+    workflows: [Publish to PyPI]
+    types: [completed]
 
 concurrency:
   group: release-please-${{ github.ref }}
@@ -33,6 +36,7 @@ permissions: {}
 jobs:
   release-please:
     name: Maintain Release PR / cut release
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,13 +60,14 @@ jobs:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: |
           {
-            echo "### Released \`$RELEASE_TAG\`"
+            echo "### Tagged candidate \`$RELEASE_TAG\`"
             echo
             echo "Commit: \`$RELEASE_SHA\`"
             echo
             echo "The tag has started **Publish to PyPI**, which runs the full gate"
             echo "(build, lib-tests, cookbook smoke, host smoke, real-Azure e2e) before"
             echo "uploading. Nothing reaches PyPI until every tier passes."
+            echo "The public GitHub prerelease becomes a verified release only after PyPI serves the tested files."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Presentation layer only. Rewrites the body of the GitHub Release that Release
@@ -74,20 +79,32 @@ jobs:
   standardize-release-notes:
     name: Standardize GitHub Release notes
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: >-
+      ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       - name: Rewrite release notes
+        if: github.event_name != 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
         run: python3 -m tools.release_notes apply "$RELEASE_TAG"
         continue-on-error: true
+
+      - name: Promote the verified PyPI candidate
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.release_candidate promote
 
   # Pre-release validation. Read-only. Release Please has just tagged the release commit and
   # created the GitHub Release; before anyone relies on that tag, check that the tagged source
