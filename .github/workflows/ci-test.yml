@@ -322,6 +322,7 @@ jobs:
       - artifact-build
       - artifact-python310-negative
       - artifact-python311
+      - python315-boundary
       - azure-functions-2x
       - host-smoke
     if: always()
@@ -360,6 +361,7 @@ jobs:
               "artifact-build",
               "artifact-python310-negative",
               "artifact-python311",
+              "python315-boundary",
               "azure-functions-2x",
               "host-smoke",
           }
@@ -535,6 +537,24 @@ jobs:
           assert "/api/artifact-smoke" in spec["paths"]
           assert spec["paths"]["/api/artifact-smoke"]["get"]
           PY
+
+  python315-boundary:
+    name: Python 3.15 installation boundary and runtime probe
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.full_required == 'true'
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.15
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Probe unsupported interpreter outside the checkout
+        run: make python315-probe PYTHON=python
 
   host-smoke:
     name: Real Functions host smoke (Py ${{ matrix.python-version }})
