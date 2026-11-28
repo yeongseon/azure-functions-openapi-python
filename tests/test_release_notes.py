@@ -356,3 +356,18 @@ def test_pypi_lookup_failure_allows_standardization(
     error = capsys.readouterr().err
     assert "::warning::PyPI release history unavailable" in error
     assert "private transport detail" not in error
+
+
+def test_pypi_upgrade_range_survives_cumulative_full_changelog() -> None:
+    gh = FakeGitHub(
+        tags=[("v1.0.0", "2026-01-01"), ("v1.0.1", "2026-02-01"), ("v1.0.2", "2026-02-02")]
+    )
+    cfg = rn.Config(repo="acme/pkg", pypi_project="acme-pkg")
+    body = RP_BODY.replace("v1.0.1", "v1.0.2").replace("v1.0.0...v1.0.2", "v1.0.0...v1.0.2")
+    body += "\n\n**Full Changelog**: https://github.com/acme/pkg/compare/v1.0.0...v1.0.2\n"
+    notes = rn.build_notes("v1.0.2", body, gh, cfg, pypi_tags={"v1.0.0"})
+    assert "[v1.0.1](https://github.com/acme/pkg/releases/tag/v1.0.1)" in notes
+    assert "[full upgrade comparison](https://github.com/acme/pkg/compare/v1.0.0...v1.0.2)" in notes
+    rerendered = rn.build_notes("v1.0.2", notes, gh, cfg, pypi_tags={"v1.0.0"})
+    assert rerendered.count("full upgrade comparison") == 1
+    assert "[v1.0.1](https://github.com/acme/pkg/releases/tag/v1.0.1)" in rerendered

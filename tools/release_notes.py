@@ -619,7 +619,8 @@ def _package_notes(
     )
     root = f"https://github.com/{cfg.repo}"
     compare = f"{root}/compare/{previous}...{tag}"
-    if not between or compare in original:
+    marker = f"**Upgrading from {previous} on PyPI?**"
+    if not between or marker in original or marker in " ".join(parsed.notes):
         return
     links = ", ".join(f"[{item}]({root}/releases/tag/{item})" for item in between)
     apply_annotations(
