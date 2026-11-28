@@ -3,6 +3,7 @@
   "release-type": "python",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
+  "prerelease": true,
   "bump-minor-pre-major": true,
   "changelog-path": "CHANGELOG.md",
   "changelog-sections": [
