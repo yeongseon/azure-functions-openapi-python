@@ -79,6 +79,19 @@ The default global registry is not mutated. Module-only CLI generation and Pytho
 generation without `app` retain global aggregation. An explicitly injected Python
 registry retains caller-owned additive behavior, including programmatic entries.
 
+### Diagnostic ownership
+
+Scan metadata and discovery facts are caller-owned, additive registry state.
+Generation captures metadata and scan diagnostics under the registry lock and
+derives entry-based warnings from that same detached metadata snapshot.
+`GenerationEvents` owns the four mutable compilation-event lists; its publication
+replaces only last-generation diagnostic channels under one lock, including the
+partial events from a strict failure. Publication remains separate from the
+invocation-owned `GenerationResult` used by reports and the CLI. Existing registry
+accessors retain their cumulative-scan or last-publication meaning; no scan return
+type or public generation signature changes. Callers needing a stable scan view
+retain detached accessor values under the lock (see `docs/api.md`).
+
 ### Schema Version Conversion
 
 Before #819: `spec.py` assembled operations, recursively translated schemas,
