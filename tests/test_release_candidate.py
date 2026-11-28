@@ -299,6 +299,7 @@ def test_candidate_state_keeps_tag_trigger_and_existing_permissions() -> None:
     assert job["permissions"] == {"contents": "write"}
     assert release["jobs"]["release-please"]["if"] == "github.event_name != 'workflow_run'"
     assert publish["jobs"]["verify-pypi"]["permissions"] == {"contents": "read"}
+    assert publish["jobs"]["notify-cookbook"]["continue-on-error"] is True
     steps = publish["jobs"]["verify-pypi"]["steps"]
     assert steps[-2]["with"] == {"name": "dist", "path": "dist"}
     assert steps[-1]["run"] == 'python3 -m tools.release_candidate check-files "$RELEASE_TAG"'

@@ -370,6 +370,7 @@ jobs:
     name: Trigger cookbook e2e re-verification
     needs: [build, publish]
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Dispatch sibling-release to cookbook
         env:
