@@ -7,20 +7,20 @@ Unlike the ``validation`` namespace (which carries user-defined Pydantic model
 *classes*), the ``endpoint`` payload is entirely JSON Schema, so this consumer
 needs **no** import of the producing package and no access to the user's models.
 
-This module mirrors the *shape the bridge reads* as a ``TypedDict`` so this
-package's local read model is explicit and type-checked. The ``endpoint``
-namespace is a **versioned plain-dict convention**, not a shared or hosted
-schema owned by any single package: each package keeps its own local
-read/write model of the same convention and they release independently. This
-read-side mirror pins the versioned dict this package accepts
-(``SUPPORTED_ENDPOINT_VERSIONS``) even as producers evolve.
+The ``endpoint`` namespace is a **versioned plain-dict convention**, not a shared
+or hosted schema owned by any single package. The local test-only schema and
+independent producer fixtures in ``tests/fixtures/endpoint_contract`` document
+its v1/v2 shape with executable conformance and public-consumer replay tests.
+Runtime readers remain deliberately tolerant, rather than enforcing the stricter
+producer schema. ``SUPPORTED_ENDPOINT_VERSIONS`` pins accepted versions even as
+producers evolve independently.
 """
 
 from __future__ import annotations
 
 import copy
 import re
-from typing import Any, NotRequired, TypedDict
+from typing import Any
 
 # Convention attribute name shared across every Azure Functions toolkit package.
 HANDLER_METADATA_ATTR = "_azure_functions_metadata"
@@ -30,55 +30,6 @@ ENDPOINT_NAMESPACE = "endpoint"
 
 # Payload ``version`` values this consumer understands.
 SUPPORTED_ENDPOINT_VERSIONS: frozenset[int] = frozenset({1, 2})
-
-
-class _EndpointMetadataRequired(TypedDict):
-    """Keys present on every endpoint payload."""
-
-    version: int
-
-
-class EndpointMetadata(_EndpointMetadataRequired, total=False):
-    """The ``endpoint`` namespace payload read from ``HANDLER_METADATA_ATTR``.
-
-    All schema fields are self-contained JSON Schema dicts (no model classes).
-    Pydantic ``$defs`` are kept unresolved by the producer (refs point at
-    ``#/$defs/{Model}``); this consumer is the sole ``$ref``-collision authority.
-    """
-
-    request_body: dict[str, Any] | None
-    request_body_required: bool
-    parameters: list[dict[str, Any]]
-    responses: dict[str, dict[str, Any]] | None
-
-
-class EndpointMediaV2(TypedDict):
-    """One v2 representation; sequential item semantics are not supported."""
-
-    schema: dict[str, Any]
-
-
-class EndpointHeaderV2(EndpointMediaV2):
-    """A response header schema, never a literal runtime header value."""
-
-    description: NotRequired[str]
-
-
-class EndpointResponseV2(TypedDict):
-    """An empty content map explicitly declares a body-less response."""
-
-    content: dict[str, EndpointMediaV2]
-    description: NotRequired[str]
-    headers: NotRequired[dict[str, EndpointHeaderV2]]
-
-
-class EndpointMetadataV2(_EndpointMetadataRequired, total=False):
-    """Independent read-side mirror; request hints retain their v1 shape."""
-
-    request_body: dict[str, Any] | None
-    request_body_required: bool
-    parameters: list[dict[str, Any]]
-    responses: dict[str, EndpointResponseV2]
 
 
 _NAME_CHARS = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"

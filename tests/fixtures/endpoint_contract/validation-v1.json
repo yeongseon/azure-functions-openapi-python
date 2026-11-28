@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "request_body": null,
+  "request_body_required": false,
+  "parameters": [],
+  "responses": {
+    "200": {
+      "schema": {
+        "properties": {
+          "id": {"title": "Id", "type": "integer"},
+          "displayName": {"title": "Displayname", "type": "string"}
+        },
+        "required": ["id", "displayName"],
+        "title": "UserResponse",
+        "type": "object"
+      }
+    }
+  }
+}
