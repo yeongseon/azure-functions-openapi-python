@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import collections.abc as _cabc
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from http import HTTPStatus
 import inspect
 import logging
@@ -398,6 +399,245 @@ def _infer_doc_metadata(func: Callable[..., Any]) -> tuple[str, str]:
     return summary, description
 
 
+@dataclass(frozen=True)
+class _OpenAPIArguments:
+    """The arguments passed to ``@openapi``, captured once and never mutated."""
+
+    summary: str | None
+    description: str | None
+    tags: list[str] | None
+    operation_id: str | None
+    route: str | None
+    method: str | None
+    parameters: list[dict[str, Any]] | None
+    path: type[BaseModel] | None
+    headers: type[BaseModel] | None
+    security: list[dict[str, list[str]]] | None
+    security_scheme: dict[str, dict[str, Any]] | None
+    requests: type[BaseModel] | dict[str, Any] | None
+    request_body_required: bool
+    responses: type[BaseModel] | Mapping[int | Literal["default"], Any] | None
+    querystring: type[BaseModel] | dict[str, Any] | None
+    querystring_media_type: str
+    infer_docstring: bool
+    infer_return_types: bool
+
+
+@dataclass(frozen=True)
+class _RouteMethodResolution:
+    """Route and method after applying the ``@app.route`` binding to explicit arguments."""
+
+    route: str | None
+    method: str | None
+    route_is_host_relative: bool
+    expand_all_methods: bool
+
+
+def _resolve_route_and_method(
+    func: Any, route: str | None, method: str | None, handler_name: str
+) -> _RouteMethodResolution:
+    """Fill an unset route or method from the directly visible binding.
+
+    An explicit ``route=`` or ``method=`` always wins. A binding that declares several methods
+    cannot supply a single one, so that case raises and asks for an explicit ``method=``.
+    """
+    effective_route = route
+    effective_method = method
+    binding_route, binding_method, binding_multi, binding_methods_unspecified = (
+        _extract_binding_hints(func)
+    )
+    if effective_route is None and binding_route is not None:
+        effective_route = binding_route
+    if effective_method is None:
+        if binding_method is not None:
+            effective_method = binding_method
+        elif binding_multi:
+            raise OpenAPISpecConfigError(
+                f"Cannot infer a single HTTP method for '{handler_name}': "
+                "@app.route declares multiple methods. "
+                "Pass method=... explicitly to @openapi, "
+                "or create a separate @openapi-decorated function per method."
+            )
+    return _RouteMethodResolution(
+        route=effective_route,
+        method=effective_method,
+        # Host-relative provenance (#784): a route auto-detected from the
+        # directly-visible @app.route binding (or left unresolved
+        # entirely, falling back to the function name downstream in
+        # spec.py) describes what Azure actually serves and must always
+        # have the host prefix prepended. Only a route the caller
+        # explicitly passed to @openapi(route=...) is the documented
+        # OpenAPI-only override that keeps the legacy dedup-on-prefix-
+        # match compatibility behavior.
+        route_is_host_relative=route is None,
+        # All-method expansion (see spec generator) is only justified when a
+        # real httptrigger binding is present but omits ``methods=``; a bare
+        # @openapi with no binding leaves the method unresolved and must emit
+        # a single operation instead of fanning out to every HTTP verb (#347).
+        expand_all_methods=effective_method is None and binding_methods_unspecified,
+    )
+
+
+def _split_schema_argument(
+    value: type[BaseModel] | dict[str, Any] | None, name: str
+) -> tuple[type[BaseModel] | None, dict[str, Any] | None]:
+    """Return ``(model, schema)`` for an argument that takes a Pydantic model or a raw dict."""
+    if value is None:
+        return None, None
+    if isinstance(value, dict):
+        return None, value
+    if isinstance(value, type) and issubclass(value, BaseModel):
+        return value, None
+    raise ValueError(f"'{name}' must be either a Pydantic BaseModel subclass or a dictionary.")
+
+
+def _split_responses_argument(
+    responses: type[BaseModel] | Mapping[int | Literal["default"], Any] | None,
+    handler_name: str,
+) -> tuple[type[BaseModel] | None, dict[int | str, dict[str, Any]] | None]:
+    """Return ``(model, response_map)`` for the unified ``responses=`` argument."""
+    if responses is None:
+        return None, None
+    if isinstance(responses, Mapping):
+        return None, _normalize_unified_responses(responses, handler_name)
+    if _is_pydantic_model(responses):
+        return responses, None
+    raise ValueError("'responses' must be either a Pydantic BaseModel subclass or a dictionary.")
+
+
+def _infer_unset_summary_and_description(
+    args: _OpenAPIArguments, handler: Callable[..., Any]
+) -> tuple[str, str]:
+    """Return the effective summary and description, gap-filled from the docstring on request.
+
+    Opt-in (#551): docstring inference is off by default so a handler's prose docstring is
+    never published as public API documentation without explicit consent. When enabled, it
+    stays lowest-precedence gap-fill, per field: only when the user gave no explicit
+    ``summary=`` / ``description=``. ``None`` is the "unset" sentinel, so an explicit
+    ``summary=""`` / ``description=""`` is an intentional override and suppresses inference
+    for that field. The handler docstring's first line becomes the summary and the remainder
+    the description.
+    """
+    effective_summary = args.summary or ""
+    effective_description = args.description or ""
+    if args.infer_docstring and (args.summary is None or args.description is None):
+        inferred_summary, inferred_description = _infer_doc_metadata(handler)
+        if args.summary is None:
+            effective_summary = inferred_summary
+        if args.description is None:
+            effective_description = inferred_description
+    return effective_summary, effective_description
+
+
+def _build_openapi_entry(
+    func: Any, metadata_func: Callable[..., Any], args: _OpenAPIArguments
+) -> dict[str, Any]:
+    """Validate and normalize ``@openapi`` arguments into a registry entry.
+
+    Nothing is written to the registry here, so a failure leaves it untouched. The checks run in
+    a fixed order, which decides which error a caller sees first when several arguments are wrong.
+    """
+    handler_name = metadata_func.__name__
+    resolution = _resolve_route_and_method(func, args.route, args.method, handler_name)
+
+    # Enhanced input validation and sanitization
+    validated_route = _validate_and_sanitize_route(resolution.route, handler_name)
+    validated_method = _validate_method(resolution.method, handler_name)
+    sanitized_operation_id = _validate_and_sanitize_operation_id(args.operation_id, handler_name)
+    validated_parameters = _validate_parameters(args.parameters, handler_name)
+    validated_parameters = _merge_typed_parameters(
+        validated_parameters, args.path, args.headers, handler_name
+    )
+    validated_security = _validate_security(args.security, handler_name)
+    validated_security_scheme = _validate_security_scheme(args.security_scheme, handler_name)
+    validated_tags = _validate_tags(args.tags, handler_name)
+
+    resolved_request_model, resolved_request_body = _split_schema_argument(
+        args.requests, "requests"
+    )
+    resolved_response_model, resolved_response = _split_responses_argument(
+        args.responses, handler_name
+    )
+
+    # ── return-type inference (P1-A) ─────────────────────────────
+    # Lowest-precedence gap-fill: only when the user supplied no
+    # explicit ``responses=``. An inferred response is marked so that
+    # scan-time validation/explicit metadata can supersede it (Oracle
+    # precedence: explicit > validation > inference).
+    response_inferred = False
+    if args.responses is None and args.infer_return_types:
+        inferred_model, inferred_response = _infer_response_from_return(metadata_func)
+        if inferred_model is not None:
+            resolved_response_model = inferred_model
+            response_inferred = True
+        elif inferred_response is not None:
+            resolved_response = inferred_response
+            response_inferred = True
+
+    effective_summary, effective_description = _infer_unset_summary_and_description(
+        args, metadata_func
+    )
+    resolved_querystring_model, resolved_querystring_schema = _split_schema_argument(
+        args.querystring, "querystring"
+    )
+
+    # Validate request/response models
+    _validate_models(resolved_request_model, resolved_response_model, handler_name)
+
+    function_id = ensure_canonical_identity(metadata_func)
+    return {
+        # ── basic metadata ────────────────────────────────────────
+        "summary": effective_summary,
+        "description": effective_description,
+        "tags": validated_tags,
+        "operation_id": sanitized_operation_id,
+        # ── routing info ─────────────────────────────────────────
+        "route": validated_route,
+        "_route_host_relative": resolution.route_is_host_relative,
+        "method": validated_method,
+        "_route_evidence": args.route is not None or adapters.is_function_builder(func),
+        # Evidence that the runtime answers every HTTP method
+        # (binding present, ``methods=`` omitted). Gates all-method
+        # expansion in the spec generator; a bare @openapi stays
+        # single-operation (#347).
+        "_expand_all_methods": resolution.expand_all_methods,
+        "parameters": validated_parameters,
+        "security": validated_security,
+        "_security_declared": args.security is not None,
+        "security_scheme": validated_security_scheme,
+        # ── request / response schema ────────────────────────
+        "request_model": resolved_request_model,
+        "request_body": resolved_request_body,
+        "request_body_required": args.request_body_required,
+        "response_model": resolved_response_model,
+        "response": resolved_response or {},
+        # Marks ``response``/``response_model`` as return-type
+        # inferred (P1-A) so scan-time reconciliation lets
+        # validation/explicit metadata supersede it.
+        "_response_inferred": response_inferred,
+        # ── querystring (OpenAPI 3.2) ────────────────────────
+        "querystring_model": resolved_querystring_model,
+        "querystring_schema": resolved_querystring_schema,
+        "querystring_media_type": args.querystring_media_type,
+        "function_name": handler_name,
+        "_function_id": function_id,
+    }
+
+
+def _write_registry_entry(metadata_func: Callable[..., Any], entry: dict[str, Any]) -> None:
+    """Store *entry* under the handler name, keeping a displaced entry under its full id."""
+    with _registry_lock:
+        registry_key = metadata_func.__name__
+        existing = registry.get(registry_key)
+        if existing and existing.get("_function_id") != entry["_function_id"]:
+            existing_id = existing.get("_function_id")
+            if isinstance(existing_id, str):
+                # Preserve displaced entry under its fully-qualified id
+                registry.setdefault(existing_id, existing)
+
+        registry.set(registry_key, entry)
+
+
 def openapi(
     # ── basic metadata ───────────────────────────────────────────
     summary: str | None = None,
@@ -577,200 +817,37 @@ def openapi(
         response_model=response_model,
         response=response,
     )
+    arguments = _OpenAPIArguments(
+        summary=summary,
+        description=description,
+        tags=tags,
+        operation_id=operation_id,
+        route=route,
+        method=method,
+        parameters=parameters,
+        path=path,
+        headers=headers,
+        security=security,
+        security_scheme=security_scheme,
+        requests=requests,
+        request_body_required=request_body_required,
+        responses=responses,
+        querystring=querystring,
+        querystring_media_type=querystring_media_type,
+        infer_docstring=infer_docstring,
+        infer_return_types=infer_return_types,
+    )
 
     def decorator(func: F) -> F:
         target_name = getattr(func, "__qualname__", getattr(func, "__name__", "<unknown>"))
         try:
             original_func, metadata_func = _resolve_metadata_target(func)
             target_name = f"{metadata_func.__module__}.{metadata_func.__qualname__}"
-
-            # Auto-detect route/method from FunctionBuilder bindings when
-            # not explicitly provided by the caller.
-            effective_route = route
-            effective_method = method
-            binding_route, binding_method, binding_multi, binding_methods_unspecified = (
-                _extract_binding_hints(func)
-            )
-            if effective_route is None and binding_route is not None:
-                effective_route = binding_route
-            # Host-relative provenance (#784): a route auto-detected from the
-            # directly-visible @app.route binding (or left unresolved
-            # entirely, falling back to the function name downstream in
-            # spec.py) describes what Azure actually serves and must always
-            # have the host prefix prepended. Only a route the caller
-            # explicitly passed to @openapi(route=...) is the documented
-            # OpenAPI-only override that keeps the legacy dedup-on-prefix-
-            # match compatibility behavior.
-            route_is_host_relative = route is None
-            if effective_method is None:
-                if binding_method is not None:
-                    effective_method = binding_method
-                elif binding_multi:
-                    raise OpenAPISpecConfigError(
-                        f"Cannot infer a single HTTP method for '{metadata_func.__name__}': "
-                        "@app.route declares multiple methods. "
-                        "Pass method=... explicitly to @openapi, "
-                        "or create a separate @openapi-decorated function per method."
-                    )
-
-            # All-method expansion (see spec generator) is only justified when a
-            # real httptrigger binding is present but omits ``methods=``; a bare
-            # @openapi with no binding leaves the method unresolved and must emit
-            # a single operation instead of fanning out to every HTTP verb (#347).
-            expand_all_methods = effective_method is None and binding_methods_unspecified
-
-            # Enhanced input validation and sanitization
-            validated_route = _validate_and_sanitize_route(effective_route, metadata_func.__name__)
-            validated_method = _validate_method(effective_method, metadata_func.__name__)
-            sanitized_operation_id = _validate_and_sanitize_operation_id(
-                operation_id, metadata_func.__name__
-            )
-            validated_parameters = _validate_parameters(parameters, metadata_func.__name__)
-            validated_parameters = _merge_typed_parameters(
-                validated_parameters, path, headers, metadata_func.__name__
-            )
-            validated_security = _validate_security(security, metadata_func.__name__)
-            validated_security_scheme = _validate_security_scheme(
-                security_scheme, metadata_func.__name__
-            )
-            validated_tags = _validate_tags(tags, metadata_func.__name__)
-
-            resolved_request_model: type[BaseModel] | None = None
-            resolved_request_body: dict[str, Any] | None = None
-            resolved_response_model: type[BaseModel] | None = None
-            resolved_response: dict[int | str, dict[str, Any]] | None = None
-
-            if requests is not None:
-                if isinstance(requests, dict):
-                    resolved_request_body = requests
-                elif isinstance(requests, type) and issubclass(requests, BaseModel):
-                    resolved_request_model = requests
-                else:
-                    raise ValueError(
-                        "'requests' must be either a Pydantic BaseModel subclass or a dictionary."
-                    )
-
-            if responses is not None:
-                if isinstance(responses, Mapping):
-                    resolved_response = _normalize_unified_responses(
-                        responses, metadata_func.__name__
-                    )
-                elif _is_pydantic_model(responses):
-                    resolved_response_model = responses
-                else:
-                    raise ValueError(
-                        "'responses' must be either a Pydantic BaseModel subclass or a dictionary."
-                    )
-
-            # ── return-type inference (P1-A) ─────────────────────────────
-            # Lowest-precedence gap-fill: only when the user supplied no
-            # explicit ``responses=``. An inferred response is marked so that
-            # scan-time validation/explicit metadata can supersede it (Oracle
-            # precedence: explicit > validation > inference).
-            response_inferred = False
-            if responses is None and infer_return_types:
-                inferred_model, inferred_response = _infer_response_from_return(metadata_func)
-                if inferred_model is not None:
-                    resolved_response_model = inferred_model
-                    response_inferred = True
-                elif inferred_response is not None:
-                    resolved_response = inferred_response
-                    response_inferred = True
-
-            # ── docstring inference (P1-A Phase 2, opt-in #551) ──────────
-            # Opt-in (#551): docstring inference is off by default so a
-            # handler's prose docstring is never published as public API
-            # documentation without explicit consent. When enabled, it stays
-            # lowest-precedence gap-fill, per field: only when the user gave
-            # no explicit ``summary=`` / ``description=``. ``None`` is the
-            # "unset" sentinel, so an explicit ``summary=""`` / ``description=""``
-            # is an intentional override and suppresses inference for that field.
-            # The handler docstring's first line becomes the summary and the
-            # remainder the description.
-            effective_summary = summary or ""
-            effective_description = description or ""
-            if infer_docstring and (summary is None or description is None):
-                inferred_summary, inferred_description = _infer_doc_metadata(metadata_func)
-                if summary is None:
-                    effective_summary = inferred_summary
-                if description is None:
-                    effective_description = inferred_description
-
-            resolved_querystring_model: type[BaseModel] | None = None
-            resolved_querystring_schema: dict[str, Any] | None = None
-            if querystring is not None:
-                if isinstance(querystring, dict):
-                    resolved_querystring_schema = querystring
-                elif isinstance(querystring, type) and issubclass(querystring, BaseModel):
-                    resolved_querystring_model = querystring
-                else:
-                    raise ValueError(
-                        "'querystring' must be either a Pydantic BaseModel subclass "
-                        "or a dictionary."
-                    )
-
-            # Validate request/response models
-            _validate_models(
-                resolved_request_model,
-                resolved_response_model,
-                metadata_func.__name__,
-            )
-
-            function_id = ensure_canonical_identity(metadata_func)
-
-            with _registry_lock:
-                registry_key = metadata_func.__name__
-                existing = registry.get(registry_key)
-                if existing and existing.get("_function_id") != function_id:
-                    existing_id = existing.get("_function_id")
-                    if isinstance(existing_id, str):
-                        # Preserve displaced entry under its fully-qualified id
-                        registry.setdefault(existing_id, existing)
-
-                registry.set(
-                    registry_key,
-                    {
-                        # ── basic metadata ────────────────────────────────────────
-                        "summary": effective_summary,
-                        "description": effective_description,
-                        "tags": validated_tags,
-                        "operation_id": sanitized_operation_id,
-                        # ── routing info ─────────────────────────────────────────
-                        "route": validated_route,
-                        "_route_host_relative": route_is_host_relative,
-                        "method": validated_method,
-                        "_route_evidence": route is not None or adapters.is_function_builder(func),
-                        # Evidence that the runtime answers every HTTP method
-                        # (binding present, ``methods=`` omitted). Gates all-method
-                        # expansion in the spec generator; a bare @openapi stays
-                        # single-operation (#347).
-                        "_expand_all_methods": expand_all_methods,
-                        "parameters": validated_parameters,
-                        "security": validated_security,
-                        "_security_declared": security is not None,
-                        "security_scheme": validated_security_scheme,
-                        # ── request / response schema ────────────────────────
-                        "request_model": resolved_request_model,
-                        "request_body": resolved_request_body,
-                        "request_body_required": request_body_required,
-                        "response_model": resolved_response_model,
-                        "response": resolved_response or {},
-                        # Marks ``response``/``response_model`` as return-type
-                        # inferred (P1-A) so scan-time reconciliation lets
-                        # validation/explicit metadata supersede it.
-                        "_response_inferred": response_inferred,
-                        # ── querystring (OpenAPI 3.2) ────────────────────────
-                        "querystring_model": resolved_querystring_model,
-                        "querystring_schema": resolved_querystring_schema,
-                        "querystring_media_type": querystring_media_type,
-                        "function_name": metadata_func.__name__,
-                        "_function_id": function_id,
-                    },
-                )
+            entry = _build_openapi_entry(func, metadata_func, arguments)
+            _write_registry_entry(metadata_func, entry)
 
             logger.debug(f"Registered OpenAPI metadata for function '{metadata_func.__name__}'")
             return cast(F, original_func)
-
         except OpenAPISpecConfigError as e:
             logger.error(f"Failed to register OpenAPI metadata for '{target_name}': {str(e)}")
             raise
