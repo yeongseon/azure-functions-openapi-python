@@ -112,13 +112,21 @@ jobs:
         with:
           python-version: "${{ inputs.python_version || '3.12' }}"
 
+      - name: Set up Node.js (Functions Core Tools)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      # npm is Microsoft's documented v4 install path and does not depend on the
+      # runner image's apt repository, which has no signed feed for newer Ubuntu
+      # releases. Keep the version in step with publish-pypi.yml; bump it only
+      # after a verified run.
       - name: Install Azure Functions Core Tools
+        env:
+          FUNCTIONS_CORE_TOOLS_VERSION: "4.12.0"
         run: |
-          curl https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /tmp/microsoft.gpg
-          sudo install -o root -g root -m 644 /tmp/microsoft.gpg /etc/apt/trusted.gpg.d/
-          sudo sh -c 'echo "deb [arch=amd64] https://packages.microsoft.com/repos/microsoft-ubuntu-$(lsb_release -cs)-prod $(lsb_release -cs) main" > /etc/apt/sources.list.d/dotnetdev.list'
-          sudo apt-get update
-          sudo apt-get install -y azure-functions-core-tools-4
+          npm install -g "azure-functions-core-tools@${FUNCTIONS_CORE_TOOLS_VERSION}"
+          func --version
 
       - name: Install library from source + test deps
         run: |
