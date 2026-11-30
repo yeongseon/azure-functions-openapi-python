@@ -108,6 +108,40 @@ accessors retain their cumulative-scan or last-publication meaning; no scan retu
 type or public generation signature changes. Callers needing a stable scan view
 retain detached accessor values under the lock (see `docs/api.md`).
 
+### Endpoint scan boundaries
+
+`bridge.py` preserves the public scanner signature and deprecated forwarding alias.
+It coordinates one handler at a time through three private modules:
+
+- `_bridge_discovery` enumerates through the existing SDK adapter, attributes
+  builder failures to the selected registry, distinguishes failed builders from
+  empty discovery, and captures binding facts in a frozen `BoundEndpoint`.
+- `_bridge_metadata` retains the versioned hint reader, schema compatibility and
+  merge rules, route normalization, provenance stamping and isolated seeding.
+  Existing private imports from `bridge` remain re-exported; retiring test-only
+  helpers or aliases is not part of this extraction.
+- `_bridge_registration` resolves the canonical entry and effective path, gates
+  bare-handler inference, reconciles concrete methods, registers standalone
+  operations and finalizes auth evidence and canonical-entry removal.
+
+These are private call seams, not a plugin pipeline or a new registry format.
+Frozen records carry invocation-local binding and inference facts; their canonical
+target remains the original live registry dictionary. Registry locking, detached
+seed copies, endpoint-key-before-method-aware-identity lookup, explicit prose
+precedence, inferred-response replacement and scan diagnostic lifetimes are
+unchanged. Method expansion provenance is stamped only on newly created entries.
+Auth stamping and canonical removal still occur after all methods complete, so a
+merge failure retains the same partial scan state. SDK incompatibility propagates
+without manufacturing an empty-discovery diagnostic. Logger attribution remains
+`azure_functions_openapi.bridge` after extraction.
+
+Characterization uses real Blueprints and registered apps with different bound and
+handler names, both endpoint versions and multiple methods, plus actual installed
+Validation responses and warnings at OpenAPI 3.0, 3.1 and 3.2. A raw Blueprint's
+first build lacks the app-default auth level; a later registered-app scan supplies
+that level and binding-method evidence without changing the default generated
+specification. All nine existing golden files remain unchanged.
+
 ### Schema Version Conversion
 
 The compiler now delegates operation resolution to `_spec_operation_resolution`
