@@ -1079,49 +1079,13 @@ def _convert_schema_to_3_0(
     return _convert_prepared_schema_to_3_0(prepared, schemas, resolving, lossy)
 
 
-def _convert_prepared_schema_to_3_0(
-    schema: dict[str, Any],
-    schemas: dict[str, Any] | None = None,
-    resolving: frozenset[str] = frozenset(),
-    lossy: list[str] | None = None,
-    *,
-    normalize_items: bool = True,
-) -> dict[str, Any]:
-    """Recursively down-convert a JSON-Schema-2020-12 schema to OpenAPI 3.0.
-
-    Mirrors :func:`_convert_schema_to_3_1` in reverse: the 3.1/Pydantic
-    nullability idioms (``type: [T, "null"]`` and ``anyOf: [T, {type: null}]``)
-    are rewritten to the 3.0 ``nullable: true`` form so the emitted schema is
-    valid under OpenAPI 3.0 (#562) and -- for a nullable ``$ref``, when
-    *schemas* is supplied -- actually accepts a ``null`` instance (#782).
-    Schemas that need none of the 3.0 rewrites pass through unchanged.
-
-    *schemas* (the complete ``components.schemas`` registry) and *resolving*
-    (the set of component names currently being inlined higher up this same
-    call chain, used to stop a self- or mutually-referencing nullable ref from
-    inlining forever) are threaded through every recursive call so a nullable
-    ``$ref`` can be resolved no matter how deeply nested it is.
-
-    *normalize_items* is cleared for a referenced schema that is about to be merged with the
-    keys around its nullable union: an ``items`` synthesized beforehand (the fill for a missing
-    ``items`` or an open tuple tail) would displace an ``items`` that the surrounding schema
-    declares, so the merged result is normalized by the caller's own conversion instead. An
-    ``items`` the referenced schema declares itself still takes part in the merge as written.
-
-    *lossy* is an optional accumulator for conversions that are not merely
-    re-expressed but demonstrably weakened -- currently, a heterogeneous
-    ``tuple`` (differing ``prefixItems``), whose positional constraints
-    OpenAPI 3.0 cannot express at all. When supplied, each such occurrence
-    appends a human-readable message instead of silently approximating it;
-    the caller decides whether that is a strict-mode error or a logged
-    warning, mirroring the existing :func:`_check_schemas_3_0_compatible`
-    strict/non-strict gate.
-    """
-    if not isinstance(schema, dict):
-        return schema
-
-    result = dict(schema)
-
+def _rewrite_value_keywords(
+    result: dict[str, Any],
+    schemas: dict[str, Any] | None,
+    resolving: frozenset[str],
+    lossy: list[str] | None,
+) -> None:
+    """Rewrite ``const``, ``examples``, ``patternProperties`` and exclusive bounds, in place."""
     if "const" in result:
         _intersect_enum(result, result.pop("const"))
 
@@ -1155,6 +1119,9 @@ def _convert_prepared_schema_to_3_0(
             else:
                 del result[exclusive_key]
 
+
+def _rewrite_type_array(result: dict[str, Any]) -> None:
+    """Rewrite a ``type`` array to a single type, ``nullable`` and ``anyOf``, in place."""
     # ``type: [T, "null"]`` -> ``type: T`` + ``nullable: true``. OpenAPI 3.0
     # requires ``type`` to be a single string, so a multi-type union is expressed
     # as ``anyOf`` of single-type schemas rather than a (3.0-invalid) type array.
@@ -1187,6 +1154,9 @@ def _convert_prepared_schema_to_3_0(
     if type_array_rewritten and "$ref" in result:
         _wrap_ref_siblings(result)
 
+
+def _rewrite_null_forms(result: dict[str, Any]) -> dict[str, Any]:
+    """Keep ``null`` in a closed ``enum`` and give a null-only schema its 3.0 form."""
     # ``enum: [None, ...]`` -> keep ``null`` IN the enum (``nullable: true``
     # alone does not exempt a sibling ``enum`` from its own closed-list check,
     # #782 follow-up) and also set ``nullable: true`` for discoverability.
@@ -1199,20 +1169,17 @@ def _convert_prepared_schema_to_3_0(
         # Without ``type``, ``nullable`` alone accepts every value, so a null-only schema
         # must stay null-only; a ``not`` over it would otherwise reject everything.
         result = _null_only_form(result)
+    return result
 
-    result = _collapse_nullable_combinator(result, schemas, resolving, lossy)
 
-    # Recurse into nested structures first so inner unions are converted before
-    # the combinator at this level is collapsed.
-    if "properties" in result and isinstance(result["properties"], dict):
-        result["properties"] = {
-            k: _convert_prepared_schema_to_3_0(_schema_object(v), schemas, resolving, lossy)
-            for k, v in result["properties"].items()
-        }
-    if "items" in result:
-        result["items"] = _convert_prepared_schema_to_3_0(
-            result["items"], schemas, resolving, lossy
-        )
+def _convert_prefix_items(
+    result: dict[str, Any],
+    schemas: dict[str, Any] | None,
+    resolving: frozenset[str],
+    lossy: list[str] | None,
+    normalize_items: bool,
+) -> None:
+    """Fold ``prefixItems`` into 3.0 ``items``, reporting a lossy tuple, in place."""
     prefix_items = result.pop("prefixItems", None)
     if isinstance(prefix_items, list):
         additional_items = result.get("items")
@@ -1286,6 +1253,26 @@ def _convert_prepared_schema_to_3_0(
                     f"{approximation}; a value valid at any position is now "
                     "accepted at every position"
                 )
+
+
+def _convert_child_schemas(
+    result: dict[str, Any],
+    schemas: dict[str, Any] | None,
+    resolving: frozenset[str],
+    lossy: list[str] | None,
+    normalize_items: bool,
+) -> None:
+    """Convert nested schemas in place; ``prefixItems`` runs after ``items``, before combinators."""
+    if "properties" in result and isinstance(result["properties"], dict):
+        result["properties"] = {
+            k: _convert_prepared_schema_to_3_0(_schema_object(v), schemas, resolving, lossy)
+            for k, v in result["properties"].items()
+        }
+    if "items" in result:
+        result["items"] = _convert_prepared_schema_to_3_0(
+            result["items"], schemas, resolving, lossy
+        )
+    _convert_prefix_items(result, schemas, resolving, lossy, normalize_items)
     for combinator in ("allOf", "anyOf", "oneOf"):
         if combinator in result and isinstance(result[combinator], list):
             result[combinator] = [
@@ -1305,6 +1292,59 @@ def _convert_prepared_schema_to_3_0(
             k: _convert_prepared_schema_to_3_0(_schema_object(v), schemas, resolving, lossy)
             for k, v in result["$defs"].items()
         }
+
+
+def _convert_prepared_schema_to_3_0(
+    schema: dict[str, Any],
+    schemas: dict[str, Any] | None = None,
+    resolving: frozenset[str] = frozenset(),
+    lossy: list[str] | None = None,
+    *,
+    normalize_items: bool = True,
+) -> dict[str, Any]:
+    """Recursively down-convert a JSON-Schema-2020-12 schema to OpenAPI 3.0.
+
+    Mirrors :func:`_convert_schema_to_3_1` in reverse: the 3.1/Pydantic
+    nullability idioms (``type: [T, "null"]`` and ``anyOf: [T, {type: null}]``)
+    are rewritten to the 3.0 ``nullable: true`` form so the emitted schema is
+    valid under OpenAPI 3.0 (#562) and -- for a nullable ``$ref``, when
+    *schemas* is supplied -- actually accepts a ``null`` instance (#782).
+    Schemas that need none of the 3.0 rewrites pass through unchanged.
+
+    *schemas* (the complete ``components.schemas`` registry) and *resolving*
+    (the set of component names currently being inlined higher up this same
+    call chain, used to stop a self- or mutually-referencing nullable ref from
+    inlining forever) are threaded through every recursive call so a nullable
+    ``$ref`` can be resolved no matter how deeply nested it is.
+
+    *normalize_items* is cleared for a referenced schema that is about to be merged with the
+    keys around its nullable union: an ``items`` synthesized beforehand (the fill for a missing
+    ``items`` or an open tuple tail) would displace an ``items`` that the surrounding schema
+    declares, so the merged result is normalized by the caller's own conversion instead. An
+    ``items`` the referenced schema declares itself still takes part in the merge as written.
+
+    *lossy* is an optional accumulator for conversions that are not merely
+    re-expressed but demonstrably weakened -- currently, a heterogeneous
+    ``tuple`` (differing ``prefixItems``), whose positional constraints
+    OpenAPI 3.0 cannot express at all. When supplied, each such occurrence
+    appends a human-readable message instead of silently approximating it;
+    the caller decides whether that is a strict-mode error or a logged
+    warning, mirroring the existing :func:`_check_schemas_3_0_compatible`
+    strict/non-strict gate.
+    """
+    if not isinstance(schema, dict):
+        return schema
+
+    result = dict(schema)
+    _rewrite_value_keywords(result, schemas, resolving, lossy)
+    _rewrite_type_array(result)
+    result = _rewrite_null_forms(result)
+
+    result = _collapse_nullable_combinator(result, schemas, resolving, lossy)
+
+    # Recurse into nested structures first so inner unions are converted before
+    # the combinator at this level is collapsed.
+    _convert_child_schemas(result, schemas, resolving, lossy, normalize_items)
 
     result = _collapse_nullable_combinator(result, schemas, resolving, lossy)
     if normalize_items:
