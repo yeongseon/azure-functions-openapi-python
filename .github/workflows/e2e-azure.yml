@@ -56,7 +56,8 @@ env:
 jobs:
   deploy_and_test:
     name: Deploy & Test
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.54 cannot install chromium on ubuntu-26.04 (see browser.yml).
+    runs-on: ubuntu-24.04
     # Pins the OIDC subject to environment:azure-e2e regardless of the triggering
     # ref, so one Azure federated credential covers tag pushes and dispatches.
     environment: azure-e2e
