@@ -44,7 +44,7 @@ if os.getenv("ENABLE_API_DOCS") == "true":
     def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
         return func.HttpResponse(
             get_openapi_yaml(title="My API", app=app),
-            mimetype="application/x-yaml",
+            mimetype="application/yaml",
         )
 
     @app.route(route="docs", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)

@@ -79,7 +79,7 @@ def openapi_json(req: func.HttpRequest) -> func.HttpResponse:
 def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(
         get_openapi_yaml(title="Echo API", version="1.0.0"),
-        mimetype="application/x-yaml",
+        mimetype="application/yaml",
     )
 
 

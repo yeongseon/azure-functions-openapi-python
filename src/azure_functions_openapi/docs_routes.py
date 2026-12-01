@@ -192,7 +192,7 @@ def register_openapi_routes(
         return respond(req, "json", render_json, "application/json")
 
     def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
-        return respond(req, "yaml", render_yaml, "application/x-yaml")
+        return respond(req, "yaml", render_yaml, "application/yaml")
 
     def invalidate_cache() -> None:
         with cache_lock:

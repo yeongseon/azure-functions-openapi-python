@@ -96,7 +96,7 @@ def test_registered_handlers_return_json_yaml_and_prefixed_swagger_url() -> None
     assert json_document["info"]["version"] == "2.0.0"
     assert "/v2/widgets" in json_document["paths"]
     assert yaml_response.status_code == 200
-    assert yaml_response.mimetype == "application/x-yaml"
+    assert yaml_response.mimetype == "application/yaml"
     assert yaml_document == json_document
     assert docs_response.status_code == 200
     assert docs_response.mimetype == "text/html"

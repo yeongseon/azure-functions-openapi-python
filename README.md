@@ -355,7 +355,7 @@ def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
             description="OpenAPI document for the Sample API.",
             app=app,
         ),
-        mimetype="application/x-yaml",
+        mimetype="application/yaml",
     )
 
 
