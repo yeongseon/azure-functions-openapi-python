@@ -76,7 +76,7 @@ def promote(event_path: Path) -> None:
     if (
         event["repository"]["full_name"] != cfg.repo
         or run["head_repository"]["full_name"] != cfg.repo
-        or run["path"] != ".github/workflows/publish-pypi.yml"
+        or run["path"] != ".github/workflows/publish.yml"
         or run["event"] not in {"push", "workflow_dispatch"}
         or run["status"] != "completed"
         or run["conclusion"] != "success"
@@ -109,7 +109,7 @@ def promote(event_path: Path) -> None:
         raise AuditError("; ".join(problems))
     # Old successful runs are not evidence for the new byte-verification contract.
     workflow = sources._github.text(
-        f"/repos/{cfg.repo}/contents/.github/workflows/publish-pypi.yml?ref={run['head_sha']}"
+        f"/repos/{cfg.repo}/contents/.github/workflows/publish.yml?ref={run['head_sha']}"
     )
     if workflow is None or 'tools.release_candidate check-files "$RELEASE_TAG"' not in workflow:
         raise AuditError("publication run predates candidate file verification")

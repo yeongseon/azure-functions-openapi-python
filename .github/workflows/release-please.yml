@@ -9,14 +9,14 @@ name: Release Please
 #        |  maintainer merges
 #   release commit  ->  tag vX.Y.Z  +  GitHub Release
 #        |
-#   publish-pypi.yml (started by the tag)
+#   publish.yml (started by the tag)
 #        build -> lib-tests -> cookbook-smoke -> cookbook-host-smoke
 #              -> azure-e2e -> PyPI
 #
 # RELEASE_PLEASE_TOKEN (a fine-grained PAT) is load-bearing, not a convenience.
 # The default GITHUB_TOKEN cannot trigger other workflows, which would mean
 # (a) the Release PR never runs the required status checks and so could never be
-# merged, and (b) the tag would not start publish-pypi.yml.
+# merged, and (b) the tag would not start publish.yml.
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
   # Presentation layer only. Rewrites the body of the GitHub Release that Release
   # Please just created into the standard layout (docs/release_process.md) and adds
   # verified external-contributor credit (not routine owner bylines). It never moves tags or edits
-  # CHANGELOG.md and runs independently of publish-pypi.yml, so a failure here can
+  # CHANGELOG.md and runs independently of publish.yml, so a failure here can
   # not block or alter a release. tools/release_notes.py refuses to write if the
   # new body would drop a PR/commit reference the Release Please body contained.
   standardize-release-notes:
@@ -111,7 +111,7 @@ jobs:
   # declares the tag's version, that the commit is on main and that CHANGELOG.md has its section
   # (tools/release_audit.py). It never moves a tag or edits the Release. A failure turns this run
   # red and the job summary says what to do (docs/release_process.md). Like the notes job it is
-  # independent of publish-pypi.yml, so it cannot block or alter a release; publishing is gated
+  # independent of publish.yml, so it cannot block or alter a release; publishing is gated
   # there and separately fails on a version mismatch.
   verify-release-tag:
     name: Verify release tag

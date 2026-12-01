@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only audit of release history across Git tags, GitHub Releases, CHANGELOG and PyPI.
 
-Release Please owns versions, tags, ``CHANGELOG.md`` and the GitHub Release; ``publish-pypi.yml``
+Release Please owns versions, tags, ``CHANGELOG.md`` and the GitHub Release; ``publish.yml``
 owns the PyPI upload. This tool owns none of that. It only *reads* those four records and
 reports where they disagree, so a mismatch cannot hide behind a green GitHub Release.
 

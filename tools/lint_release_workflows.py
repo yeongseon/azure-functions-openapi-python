@@ -4,7 +4,7 @@
 Part of the DX Toolkit tiered pre-publish verification gate
 (umbrella: yeongseon/azure-functions-validation-python#306).
 
-This guards two invariants in ``publish-pypi.yml`` and ``e2e-azure.yml`` so the
+This guards two invariants in ``publish.yml`` and ``e2e-azure.yml`` so the
 release gate cannot silently regress:
 
 1. **Pinned-action consistency.** Every shared action is pinned to the canonical
@@ -62,7 +62,7 @@ REQUIRED_RUNTIME_TIERS: tuple[str, ...] = ("cookbook-smoke", "cookbook-host-smok
 UNIVERSAL_REQUIRED_NEEDS = ("build", "lib-tests", "azure-e2e")
 
 GATE_WORKFLOWS = (
-    ".github/workflows/publish-pypi.yml",
+    ".github/workflows/publish.yml",
     ".github/workflows/e2e-azure.yml",
 )
 
@@ -182,7 +182,7 @@ def lint(root: Path | None = None) -> list[str]:
             continue
         text = path.read_text(encoding="utf-8")
         errors.extend(check_pins(text, rel))
-        if rel.endswith("publish-pypi.yml"):
+        if rel.endswith("publish.yml"):
             errors.extend(check_publish_needs(text, rel))
     return errors
 

@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_release_security_gate_preserves_all_existing_tiers() -> None:
-    text = (ROOT / ".github/workflows/publish-pypi.yml").read_text()
+    text = (ROOT / ".github/workflows/publish.yml").read_text()
     jobs = yaml.safe_load(text)["jobs"]
-    assert check_publish_needs(text, "publish-pypi.yml") == []
+    assert check_publish_needs(text, "publish.yml") == []
     assert "runtime-dependency-audit" in jobs["publish"]["needs"]
     gate = jobs["runtime-dependency-audit"]
     assert gate["permissions"] == {"contents": "read"}
@@ -35,7 +35,7 @@ def test_release_security_gate_preserves_all_existing_tiers() -> None:
 
 
 def test_security_workflows_preserve_evidence_even_on_failure() -> None:
-    for filename in ("security.yml", "dependency-audit.yml", "publish-pypi.yml"):
+    for filename in ("security.yml", "dependency-audit.yml", "publish.yml"):
         text = (ROOT / ".github/workflows" / filename).read_text()
         workflow = yaml.safe_load(text)
         assert workflow["permissions"] == {"contents": "read"}

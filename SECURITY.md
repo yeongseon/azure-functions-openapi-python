@@ -134,7 +134,7 @@ remains the blocking scan. Collectors and artifact uploads run with `if: always(
 Fail-closed network verification trades availability for evidence: advisory database
 or jsDelivr outages can delay publication. Bounded tool timeouts and curl retries
 limit hanging; never bypass the gate. Retry an unchanged tag via
-`gh workflow run publish-pypi.yml --ref vX.Y.Z`; changed code must fix forward to a
+`gh workflow run publish.yml --ref vX.Y.Z`; changed code must fix forward to a
 new release candidate. No network checks run in default pytest.
 
 ### Evidence and redaction

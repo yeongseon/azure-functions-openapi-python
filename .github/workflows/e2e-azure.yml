@@ -3,7 +3,7 @@ name: e2e-azure
 # Azure Release Certification: deploys to real Azure, runs the live e2e suite,
 # and records an azure-cert artifact for the exact commit + version.
 #
-# It runs as a GATE INSIDE publish-pypi.yml (workflow_call), so certification
+# It runs as a GATE INSIDE publish.yml (workflow_call), so certification
 # always covers the exact commit being published and no cross-run matching is
 # needed. workflow_dispatch is kept for standalone verification and debugging.
 on:
@@ -120,7 +120,7 @@ jobs:
 
       # npm is Microsoft's documented v4 install path and does not depend on the
       # runner image's apt repository, which has no signed feed for newer Ubuntu
-      # releases. Keep the version in step with publish-pypi.yml; bump it only
+      # releases. Keep the version in step with publish.yml; bump it only
       # after a verified run.
       - name: Install Azure Functions Core Tools
         env:

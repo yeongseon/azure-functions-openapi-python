@@ -288,7 +288,7 @@ jobs:
     name: Publish to PyPI
     needs: [build, lib-tests, cookbook-smoke, cookbook-host-smoke, azure-e2e, runtime-dependency-audit]
     runs-on: ubuntu-latest
-    environment: pypi
+    environment: production
     permissions:
       id-token: write
     steps:
@@ -356,7 +356,7 @@ jobs:
             echo "The GitHub Release for this tag may exist, but it is not proof of publication."
             echo
             echo "- Transient failure (runner, Azure deploy, PyPI outage): re-run the same unchanged tag with"
-            echo "  \`gh workflow run publish-pypi.yml --ref $RELEASE_TAG\`."
+            echo "  \`gh workflow run publish.yml --ref $RELEASE_TAG\`."
             echo "- Failure that needs a code or workflow change: fix forward on main and let the next"
             echo "  Release PR cut a new version. Never move or reuse a tag."
             echo "- Check the history at any time with \`make release-audit\` (the weekly"

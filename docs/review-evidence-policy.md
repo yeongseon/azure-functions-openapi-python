@@ -46,7 +46,7 @@ If a push, including a rebase, changes the head after that review, the review mu
 on the new head:
 
 - Workflow permissions (`permissions:` blocks, `GITHUB_TOKEN` scope, secrets use).
-- Release and publishing configuration (`publish-pypi.yml`, `release-please.yml`, PyPI Trusted
+- Release and publishing configuration (`publish.yml`, `release-please.yml`, PyPI Trusted
   Publishing).
 - Swagger UI credential and CSP handling in `docs_routes.py` / `swagger_ui.py`
   (`docs/security.md`), and CLI import trust (`docs/cli.md`; `--app` executes arbitrary module
