@@ -290,7 +290,7 @@ The project includes a real Azure end-to-end test workflow that deploys an actua
 
 - **File**: `.github/workflows/e2e-azure.yml`
 - **Trigger**: `workflow_dispatch` (manual, standalone verification/debugging) or `workflow_call`
-  (invoked as a gate inside `publish-pypi.yml` for every release — see
+  (invoked as a gate inside `publish.yml` for every release — see
   [Release Process](release_process.md)). There is no recurring schedule.
 - **Runtime default**: Python 3.12 unless a `workflow_dispatch`/`workflow_call` caller passes a
   different `python_version` input. This is the Azure *certification* default, not a claim that
@@ -302,7 +302,7 @@ The project includes a real Azure end-to-end test workflow that deploys an actua
 ### Running E2E Tests
 
 Standalone, manual run against the tip of `main` (all inputs are optional; this does not certify a
-specific release tag the way the `publish-pypi.yml`-invoked run does):
+specific release tag the way the `publish.yml`-invoked run does):
 
 ```bash
 gh workflow run e2e-azure.yml --ref main

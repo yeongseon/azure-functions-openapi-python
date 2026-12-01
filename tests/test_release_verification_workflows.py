@@ -132,7 +132,7 @@ def test_the_tag_check_is_read_only_and_cannot_block_anything() -> None:
         assert "verify-release-tag" not in _needs(other), name
 
 
-# ------------------------------------------------------------ publish-pypi.yml
+# ------------------------------------------------------------ publish.yml
 
 
 def _needs(job: dict[str, Any]) -> list[str]:
@@ -141,7 +141,7 @@ def _needs(job: dict[str, Any]) -> list[str]:
 
 
 def test_pypi_is_read_back_after_the_upload_job() -> None:
-    job = load("publish-pypi.yml")["jobs"]["verify-pypi"]
+    job = load("publish.yml")["jobs"]["verify-pypi"]
     assert _needs(job) == ["build", "publish"]
     assert job["permissions"] == {"contents": "read"}
     run = next(s["run"] for s in job["steps"] if "run" in s)
@@ -149,7 +149,7 @@ def test_pypi_is_read_back_after_the_upload_job() -> None:
 
 
 def test_the_new_publish_jobs_gate_nothing_and_publish_keeps_every_gate() -> None:
-    jobs = load("publish-pypi.yml")["jobs"]
+    jobs = load("publish.yml")["jobs"]
     for name, job in jobs.items():
         assert not NEW_JOBS & set(_needs(job)) or name == "report-unpublished", name
     assert {"build", "lib-tests", "cookbook-smoke", "cookbook-host-smoke", "azure-e2e"} <= set(
@@ -159,17 +159,17 @@ def test_the_new_publish_jobs_gate_nothing_and_publish_keeps_every_gate() -> Non
 
 
 def test_an_unpublished_candidate_is_reported_whenever_publish_did_not_succeed() -> None:
-    job = load("publish-pypi.yml")["jobs"]["report-unpublished"]
+    job = load("publish.yml")["jobs"]["report-unpublished"]
     assert job["if"] == "${{ !cancelled() && needs.publish.result != 'success' }}"
     assert "publish" in _needs(job)
-    assert set(_needs(load("publish-pypi.yml")["jobs"]["publish"])) <= set(_needs(job))
+    assert set(_needs(load("publish.yml")["jobs"]["publish"])) <= set(_needs(job))
     assert job["permissions"] == {}
 
 
 def test_the_unpublished_report_names_the_tag_and_the_recovery(tmp_path: Path) -> None:
     out = execute(
         tmp_path,
-        "publish-pypi.yml",
+        "publish.yml",
         "report-unpublished",
         "Write the recovery steps to the job summary",
         RELEASE_TAG="v1.2.3",
@@ -177,7 +177,7 @@ def test_the_unpublished_report_names_the_tag_and_the_recovery(tmp_path: Path) -
     assert out.result.returncode == 0
     assert "::error::This run did not publish v1.2.3 to PyPI" in out.result.stdout
     assert "### This run did not publish `v1.2.3` to PyPI" in out.summary
-    assert "gh workflow run publish-pypi.yml --ref v1.2.3" in out.summary
+    assert "gh workflow run publish.yml --ref v1.2.3" in out.summary
     assert "not proof of publication" in out.summary
     assert "Never move or reuse a tag" in out.summary
 

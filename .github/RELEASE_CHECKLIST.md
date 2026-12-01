@@ -1,6 +1,6 @@
 # Release Checklist
 
-Release Please owns the version, changelog, tag, and GitHub Release; `publish-pypi.yml` owns
+Release Please owns the version, changelog, tag, and GitHub Release; `publish.yml` owns
 verification and the PyPI upload. What is left for a human is review and confirmation.
 
 ## Before merging the Release PR
@@ -12,7 +12,7 @@ verification and the PyPI upload. What is left for a human is review and confirm
 
 ## After merging
 
-- [ ] `publish-pypi.yml` started from the new tag and every tier passed
+- [ ] `publish.yml` started from the new tag and every tier passed
       (`build`, `lib-tests`, `cookbook-smoke`, `cookbook-host-smoke`, `azure-e2e`, `publish`)
 - [ ] The new version is on PyPI and the GitHub Release exists
 - [ ] Dogfood check: the cookbook passes against the published version (see AGENTS.md → Post-release verification)
@@ -21,7 +21,7 @@ verification and the PyPI upload. What is left for a human is review and confirm
 
 - A failed gate uploads nothing, so the version is still free. For an external/transient failure
   (flaky Azure deploy, PyPI outage, runner hiccup), re-run the same tagged candidate with
-  `gh workflow run publish-pypi.yml --ref vX.Y.Z` (no inputs — the workflow reads the version from
+  `gh workflow run publish.yml --ref vX.Y.Z` (no inputs — the workflow reads the version from
   the dispatch ref itself, so the ref must be the tag, not `main`). For a failure that needs a code
   or workflow correction, fix forward on `main` and let the next Release PR cut a new version
   instead. Never move or reuse a tag.

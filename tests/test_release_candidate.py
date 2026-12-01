@@ -47,7 +47,7 @@ def publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamesp
         "repository": {"full_name": "acme/pkg"},
         "workflow_run": {
             "head_repository": {"full_name": "acme/pkg"},
-            "path": ".github/workflows/publish-pypi.yml",
+            "path": ".github/workflows/publish.yml",
             "event": "push",
             "status": "completed",
             "conclusion": "success",
@@ -286,7 +286,7 @@ def test_cli_promotes_from_event(publication: SimpleNamespace) -> None:
 def test_candidate_state_keeps_tag_trigger_and_existing_permissions() -> None:
     config = json.loads((ROOT / "release-please-config.json").read_text())
     release = yaml.safe_load((ROOT / ".github/workflows/release-please.yml").read_text())
-    publish = yaml.safe_load((ROOT / ".github/workflows/publish-pypi.yml").read_text())
+    publish = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text())
     assert config["prerelease"] is True
     assert not config.get("draft", False)
     assert publish[True]["push"]["tags"] == ["v*"]
