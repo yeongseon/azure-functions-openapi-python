@@ -291,7 +291,7 @@ def openapi_yaml_spec(req: func.HttpRequest) -> func.HttpResponse:
 
     return func.HttpResponse(
         yaml.dump(spec, default_flow_style=False, sort_keys=False),
-        mimetype="application/x-yaml",
+        mimetype="application/yaml",
     )
 
 

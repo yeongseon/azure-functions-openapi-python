@@ -39,9 +39,7 @@ def version(req: func.HttpRequest) -> func.HttpResponse:
     than whatever is currently published on PyPI.
     """
     installed = importlib.metadata.version("azure-functions-openapi")
-    return func.HttpResponse(
-        json.dumps({"version": installed}), mimetype="application/json"
-    )
+    return func.HttpResponse(json.dumps({"version": installed}), mimetype="application/json")
 
 
 @openapi(
@@ -64,7 +62,7 @@ def openapi_spec(req: func.HttpRequest) -> func.HttpResponse:
 
 @app.route(route="openapi.yaml", auth_level=func.AuthLevel.ANONYMOUS)
 def openapi_yaml_spec(req: func.HttpRequest) -> func.HttpResponse:
-    return func.HttpResponse(get_openapi_yaml(), mimetype="application/x-yaml")
+    return func.HttpResponse(get_openapi_yaml(), mimetype="application/yaml")
 
 
 @app.route(route="docs", auth_level=func.AuthLevel.ANONYMOUS)

@@ -216,7 +216,7 @@ def openapi_spec(req: func.HttpRequest) -> func.HttpResponse:
 def openapi_yaml_spec(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(
         get_openapi_yaml(title="Webhook Receiver API"),
-        mimetype="application/x-yaml",
+        mimetype="application/yaml",
     )
 
 

@@ -71,7 +71,7 @@ def openapi_spec(req: func.HttpRequest) -> func.HttpResponse:
 @app.function_name(name="openapi_yaml_spec")
 def openapi_yaml_spec(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(
-        get_openapi_yaml(title="Inference Cookbook API"), mimetype="application/x-yaml"
+        get_openapi_yaml(title="Inference Cookbook API"), mimetype="application/yaml"
     )
 
 

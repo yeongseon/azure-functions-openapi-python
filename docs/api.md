@@ -93,6 +93,12 @@ routing and performs no import-time registration. The returned frozen
 `DocsRoutes` exposes the JSON, YAML, and docs handlers for tests and
 introspection; all three fields are `None` when `enabled=False`.
 
+The YAML route responds with `Content-Type: application/yaml`, the media type
+registered by RFC 9512. Earlier releases sent the unregistered
+`application/x-yaml`; a client that compares the header against that literal
+must accept `application/yaml` (or both). Handlers you write yourself keep
+whatever `mimetype` you pass to `func.HttpResponse`.
+
 Customize `json_route`, `yaml_route`, `docs_route`, and `name_prefix` when the
 defaults conflict with existing functions. `route_prefix` controls both the
 generated spec paths and the URL fetched by Swagger UI. Additional generation
@@ -308,7 +314,7 @@ def openapi_json(req: func.HttpRequest) -> func.HttpResponse:
 @app.route(route="openapi.yaml", methods=["GET"])
 def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(
-        get_openapi_yaml(title="My API", version="1.0.0", app=app), mimetype="application/x-yaml"
+        get_openapi_yaml(title="My API", version="1.0.0", app=app), mimetype="application/yaml"
     )
 
 

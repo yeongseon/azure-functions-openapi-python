@@ -145,7 +145,7 @@ def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
             version="1.0.0",
             description="OpenAPI spec for Hello API",
         ),
-        mimetype="application/x-yaml",
+        mimetype="application/yaml",
     )
 ```
 
