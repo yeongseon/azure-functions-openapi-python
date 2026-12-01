@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.32.1](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.32.0...v0.32.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **routes:** serve OpenAPI YAML using the registered application/yaml media type ([#1013](https://github.com/yeongseon/azure-functions-openapi-python/issues/1013)) ([f1b49ee](https://github.com/yeongseon/azure-functions-openapi-python/commit/f1b49eee67f36bb2b1021b0b108211aa9799fa3e))
+
 ## [0.32.0](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.31.0...v0.32.0) (2026-11-30)
 
 
