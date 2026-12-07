@@ -3,6 +3,7 @@
 **Make native Azure Functions HTTP APIs discoverable.** Describe handlers with
 `@openapi`, generate an OpenAPI document, and let consumers explore it in Swagger
 UI—without replacing `func.FunctionApp` routing or Azure bindings.
+{ #why-teams-use-it }
 
 [Build your first documented API](getting-started.md){ .md-button .md-button--primary }
 
@@ -43,8 +44,7 @@ pip install azure-functions-openapi
 ```
 
 Azure Functions and Pydantic v2 are installed as dependencies. The first run below
-was verified with **PyPI 0.32.1**, matching the audited `main` version; a GitHub tag
-alone is not evidence that a package is published.
+was tested with **azure-functions-openapi 0.32.1 from PyPI**.
 
 ## 5-second working example
 
