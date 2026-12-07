@@ -64,7 +64,6 @@ sequenceDiagram
     participant Reg as OpenAPIRegistry
     participant UI as render_swagger_ui()
 
-    rect rgb(240, 248, 255)
     note over Client,Reg: Spec Request (/api/openapi.json or /api/openapi.yaml)
     Client->>Endpoint: GET /api/openapi.json
     Endpoint->>Gen: get_openapi_json() or get_openapi_yaml()
@@ -73,16 +72,13 @@ sequenceDiagram
     Gen->>Gen: compile spec + resolve schemas
     Gen-->>Endpoint: JSON or YAML string
     Endpoint-->>Client: HttpResponse (200, application/json)
-    end
 
-    rect rgb(255, 248, 240)
     note over Client,UI: Docs Request (/api/docs)
     Client->>Endpoint: GET /api/docs
     Endpoint->>UI: render_swagger_ui(openapi_url=...)
     UI-->>Endpoint: HTML + security headers
     Endpoint-->>Client: HttpResponse (200, text/html)
     note over Client: Browser fetches spec from openapi_url
-    end
 ```
 
 Note: `render_swagger_ui()` does not generate or embed the OpenAPI spec. It returns HTML that instructs the browser to fetch the spec from a configured URL. The CLI (`azure-functions-openapi generate`) is another on-demand consumer that imports the app module to trigger registration, then compiles the spec to file or stdout.
@@ -99,13 +95,10 @@ sequenceDiagram
     participant Handler as Function Handler
     participant Reg as OpenAPIRegistry
 
-    rect rgb(240, 248, 255)
     note over Worker,Reg: Import Time (startup)
     Worker->>Worker: import function modules
     Worker->>Reg: @openapi() registers metadata
-    end
 
-    rect rgb(255, 248, 240)
     note over Client,Handler: Request Time (per invocation)
     Client->>Host: HTTP Request
     Host->>Worker: forward to Python worker
@@ -114,7 +107,6 @@ sequenceDiagram
     Handler-->>Worker: return HttpResponse
     Worker-->>Host: response
     Host-->>Client: HTTP Response
-    end
 ```
 
 The registry is consumed during specification generation, whether requested over
