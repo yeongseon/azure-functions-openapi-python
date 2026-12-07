@@ -2,6 +2,8 @@
 
 > **翻訳について** — このドキュメントは英語版 [README.md](README.md) の翻訳であり、最新の内容と異なる場合があります。正確な内容は英語版をご確認ください。
 
+> 検証済みの初回実行は[英語 Quickstart](README.md#quick-start)を参照してください（PyPI 0.32.1、Python 3.11、Core Tools 4.8.0）。Python 3.11–3.14 の v2 モデル向けの文書生成ライブラリであり、FastAPI 互換層や実行時の認証・検証機能ではありません。
+
 [![PyPI](https://img.shields.io/pypi/v/azure-functions-openapi.svg)](https://pypi.org/project/azure-functions-openapi/)
 [![Downloads](https://static.pepy.tech/badge/azure-functions-openapi/month)](https://pepy.tech/project/azure-functions-openapi)
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)](https://pypi.org/project/azure-functions-openapi/)

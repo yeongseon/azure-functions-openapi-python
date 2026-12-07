@@ -2,6 +2,8 @@
 
 > **번역 안내** — 이 문서는 영어 [README.md](README.md)의 번역본이며, 최신 내용과 다를 수 있습니다. 정확한 내용은 영어 원문을 기준으로 확인해 주세요.
 
+> 검증된 첫 실행: [영어 Quickstart](README.md#quick-start) (PyPI 0.32.1, Python 3.11, Core Tools 4.8.0). Python 3.11–3.14의 v2 모델용 문서 생성 라이브러리이며 FastAPI 호환 계층이나 런타임 인증/검증 기능이 아닙니다.
+
 [![PyPI](https://img.shields.io/pypi/v/azure-functions-openapi.svg)](https://pypi.org/project/azure-functions-openapi/)
 [![Downloads](https://static.pepy.tech/badge/azure-functions-openapi/month)](https://pepy.tech/project/azure-functions-openapi)
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)](https://pypi.org/project/azure-functions-openapi/)
