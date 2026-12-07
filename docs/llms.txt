@@ -2,7 +2,10 @@
 
 > OpenAPI (Swagger) documentation and Swagger UI for the Azure Functions Python v2 programming model.
 
-Part of the **Azure Functions Python DX Toolkit**. Decorate HTTP-triggered functions to auto-generate an OpenAPI 3 specification and serve Swagger UI, bringing a FastAPI-like developer experience to Azure Functions. Install from PyPI with `pip install azure-functions-openapi`.
+Part of the **Azure Functions Python DX Toolkit**. Decorate native Python v2 HTTP
+handlers and explicitly register specification and Swagger UI routes. Generates
+OpenAPI descriptions, not runtime validation or authentication. This is not a
+FastAPI compatibility layer. Install with `pip install azure-functions-openapi`.
 
 ## Getting Started
 - [Installation](https://yeongseon.dev/azure-functions-python/openapi/installation/): Install the package and prerequisites.
