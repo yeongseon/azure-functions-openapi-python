@@ -2,6 +2,8 @@
 
 > **翻译说明** — 本文档是英文 [README.md](README.md) 的译文，可能不是最新版本。请以英文原文为准。
 
+> 已验证的首次运行请参阅[英文 Quickstart](README.md#quick-start)（PyPI 0.32.1、Python 3.11、Core Tools 4.8.0）。本库为 Python 3.11–3.14 的 v2 模型生成文档，不是 FastAPI 兼容层，也不执行运行时认证或请求验证。
+
 [![PyPI](https://img.shields.io/pypi/v/azure-functions-openapi.svg)](https://pypi.org/project/azure-functions-openapi/)
 [![Downloads](https://static.pepy.tech/badge/azure-functions-openapi/month)](https://pepy.tech/project/azure-functions-openapi)
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)](https://pypi.org/project/azure-functions-openapi/)

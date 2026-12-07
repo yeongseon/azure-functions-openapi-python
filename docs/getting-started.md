@@ -10,9 +10,9 @@ This quickstart takes you from zero to a working Azure Functions API with:
 
 Before you begin, make sure you have:
 
-- Python 3.11+
+- Python 3.11–3.14 and an activated virtual environment
 - Azure Functions Core Tools v4
-- An Azure Functions Python v2 app (`func.FunctionApp`)
+- A new local directory (no Azure account needed)
 
 !!! warning
     `azure-functions-openapi` targets the Azure Functions Python v2 decorator model. It does not support the legacy `function.json` model.
@@ -20,14 +20,12 @@ Before you begin, make sure you have:
 ## Install dependencies
 
 ```bash
-pip install azure-functions azure-functions-openapi
+pip install azure-functions-openapi
 ```
 
-If you use Pydantic models in your function contracts:
-
-```bash
-pip install pydantic
-```
+Azure Functions and Pydantic v2 are required dependencies and install with the
+package. This first run was verified with PyPI **0.32.1**, Python **3.11** and
+Core Tools **4.8.0**, using only a local host. The audited `main` was also 0.32.1.
 
 ## Create your first documented endpoint
 
@@ -39,7 +37,7 @@ import json
 import azure.functions as func
 from pydantic import BaseModel
 
-from azure_functions_openapi import get_openapi_json, get_openapi_yaml, openapi, render_swagger_ui
+from azure_functions_openapi import openapi, register_openapi_routes
 
 app = func.FunctionApp()
 
@@ -48,49 +46,20 @@ class HelloResponse(BaseModel):
     message: str
 
 
-@app.function_name(name="http_trigger")
-@openapi(
-    summary="Greet user",
-    description="Returns a greeting using the `name` query parameter.",
-    tags=["Hello"],
-    operation_id="greetUser",
-    route="/api/http_trigger",
-    method="get",
-    parameters=[
-        {
-            "name": "name",
-            "in": "query",
-            "required": True,
-            "schema": {"type": "string"},
-            "description": "Name to greet",
-        }
-    ],
-    responses={
-        200: {
-            "description": "Successful greeting",
-            "content": {"application/json": {"schema": HelloResponse}},
-        },
-        400: {"description": "Missing name"},
-    },
-)
-@app.route(route="http_trigger", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+@openapi(summary="Say hello", responses=HelloResponse)
+@app.route(route="http_trigger", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 def http_trigger(req: func.HttpRequest) -> func.HttpResponse:
-    name = req.params.get("name")
-    if not name:
-        return func.HttpResponse("Missing name", status_code=400)
-
     return func.HttpResponse(
-        json.dumps({"message": f"Hello, {name}!"}),
+        json.dumps({"message": "Hello, Azure!"}),
         mimetype="application/json",
-        status_code=200,
     )
 ```
 
 !!! note "Response parameters here"
-    This example pairs a model-derived `200` schema with a manual `400`
-    response, expressed with a single unified `responses=` map: the `200` entry
-    carries the model in `content.schema` while `400` is a plain Response Object.
-    See [Usage](usage.md#migrating-to-requests-responses).
+    `responses=HelloResponse` describes the `200` JSON schema; the handler still
+    constructs its own response. The decorator does not validate or serialize it.
+    See [schema styles](usage.md#request-and-response-schema-styles) for additional
+    statuses, raw schemas and request models.
 
 ## Add spec endpoints
 
@@ -98,9 +67,7 @@ The opt-in helper registers the JSON, YAML, and Swagger UI routes on your
 existing `FunctionApp`:
 
 ```python
-from azure_functions_openapi import register_openapi_routes
-
-register_openapi_routes(app, title="Hello API", version="1.0.0")
+register_openapi_routes(app, title="Sample API", version="1.0.0")
 ```
 
 Pass the same `route_prefix` configured in `host.json` when it differs from
@@ -114,6 +81,10 @@ Use `enabled=False` to register nothing where runtime documentation must stay un
 ### Manual alternative
 
 You can instead add JSON and YAML routes directly:
+
+Import `get_openapi_json`, `get_openapi_yaml`, and `render_swagger_ui` from
+`azure_functions_openapi` for this alternative. Choose either manual routes or
+the helper, not both; they register the same paths.
 
 !!! warning "Choose documentation-route access deliberately"
     The `AuthLevel.ANONYMOUS` routes below expose the OpenAPI JSON/YAML and
@@ -131,6 +102,7 @@ def openapi_json(req: func.HttpRequest) -> func.HttpResponse:
             title="Hello API",
             version="1.0.0",
             description="OpenAPI spec for Hello API",
+            app=app,
         ),
         mimetype="application/json",
     )
@@ -144,6 +116,7 @@ def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
             title="Hello API",
             version="1.0.0",
             description="OpenAPI spec for Hello API",
+            app=app,
         ),
         mimetype="application/yaml",
     )
@@ -168,6 +141,21 @@ def swagger_ui(req: func.HttpRequest) -> func.HttpResponse:
 
 ## Run locally
 
+In the same directory, save `host.json`:
+
+```json
+{"version": "2.0"}
+```
+
+Save `local.settings.json` (local settings must not be committed with secrets):
+
+```json
+{"IsEncrypted": false, "Values": {"FUNCTIONS_WORKER_RUNTIME": "python"}}
+```
+
+Keep `azure-functions-openapi` in `requirements.txt` for deployment. Start the
+host with the virtual environment activated:
+
 ```bash
 func start
 ```
@@ -179,13 +167,13 @@ When startup succeeds, test all routes.
 Call your endpoint:
 
 ```bash
-curl "http://localhost:7071/api/http_trigger?name=Azure"
+curl -s -X POST http://localhost:7071/api/http_trigger
 ```
 
 Expected response:
 
 ```json
-{"message":"Hello, Azure!"}
+{"message": "Hello, Azure!"}
 ```
 
 Fetch JSON spec:
@@ -193,6 +181,38 @@ Fetch JSON spec:
 ```bash
 curl "http://localhost:7071/api/openapi.json"
 ```
+
+Captured excerpt from the generated document (other top-level fields omitted):
+
+```json
+{
+  "paths": {
+    "/api/http_trigger": {
+      "post": {
+        "summary": "Say hello",
+        "description": "",
+        "operationId": "post_http_trigger",
+        "tags": ["default"],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/HelloResponse"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The full document identifies OpenAPI `3.1.0` and includes `HelloResponse` in
+`components.schemas`. JSON, YAML and HTML routes were fetched successfully;
+Swagger UI loaded the spec and displayed `POST /api/http_trigger`. No Azure deployment,
+function-key enforcement or external identity provider was tested.
 
 Fetch YAML spec:
 
@@ -216,7 +236,7 @@ You should see your operation with its summary, description, parameters, and res
 
 ## Next steps
 
-1. Add request validation and richer models ([Usage](usage.md))
+1. Add richer models ([Usage](usage.md)) or optional runtime [Validation](integrations.md#validation)
 2. Configure security schemes and OpenAPI versions ([Configuration](configuration.md))
 3. Explore complete examples ([Webhook Receiver](examples/webhook_receiver.md), [Report Jobs](examples/report_jobs.md), [Notification Request](examples/notification_request.md), [Partner Import Bridge](examples/partner_import_bridge.md))
 
