@@ -44,6 +44,7 @@ from azure_functions_openapi import (
 
 ```python
 def openapi(
+    *,
     # Basic metadata
     summary: str | None = None,
     description: str | None = None,
@@ -107,6 +108,7 @@ def register_openapi_metadata(
     summary: str = "",
     description: str = "",
     tags: list[str] | None = None,
+    request_model: type[BaseModel] | None = None,
     request_body: dict[str, Any] | None = None,
     request_body_required: bool = True,
     response_model: type[BaseModel] | None = None,
@@ -124,7 +126,9 @@ def register_openapi_metadata(
 
 **Use when**: HTTP handlers are generated programmatically and cannot use the `@openapi()` decorator.
 
-**Parameters**: Same as `@openapi` decorator (minus routing auto-detection).
+**Parameters**: Uses explicit `path`/`method` and discrete schema keywords;
+it is not the same signature as `@openapi`. See the generated API reference for
+the complete authoritative signature.
 
 ### register_openapi_routes
 
@@ -137,19 +141,29 @@ def register_openapi_routes(
     json_route: str = "openapi.json",
     yaml_route: str = "openapi.yaml",
     docs_route: str = "docs",
-    route_prefix: str = "/api",
+    route_prefix: str | None = "/api",
+    host_json: str | os.PathLike[str] | None = None,
     auth_level: AuthLevel = AuthLevel.ANONYMOUS,
     name_prefix: str = "openapi",
     spec_options: Mapping[str, Any] | None = None,
     enabled: bool = True,
     docs_key_forwarding: Literal["header", "query", "none"] | None = None,
+    hsts: str | None = "max-age=31536000; includeSubDomains",
+    send_requested_with_header: bool = True,
+    cache_spec: bool = False,
+    asset_base_url: str = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.32.4",
+    oauth: SwaggerOAuthConfig | None = None,
+    oauth_redirect_route: str = "docs/oauth2-redirect",
 ) -> DocsRoutes: ...
 ```
 
 **Purpose**: Explicitly register JSON, YAML, and Swagger UI HTTP GET routes on
 the supplied Azure Functions app or blueprint. It performs no automatic
 registration and returns the registered handlers for testing. `enabled=False`
-registers nothing and returns a `DocsRoutes` whose fields are all `None`.
+registers nothing and returns `DocsRoutes` with `None` handlers and a no-op
+`invalidate_cache` callable. `route_prefix=None` opts into host configuration
+resolution. `cache_spec=True` caches serialized results per registration;
+invalidate them with `routes.invalidate_cache()` when inputs change.
 
 For protected routes, explicitly choose `docs_key_forwarding="header"` to avoid
 server-side key echo: the browser removes `code` from its page URL and sends an
@@ -195,7 +209,7 @@ def scan_endpoint_metadata(
 
 **Behavior**:
 - Iterates `app._function_builders` to find HTTP-triggered functions
-- Checks each handler for `_azure_functions_metadata["validation"]` dict
+- Checks each handler for the versioned `_azure_functions_metadata["endpoint"]` dict; no legacy validation-namespace fallback
 - Extracts body, query, path, headers, and response_model from validation metadata
 - Registers discovered models in the OpenAPI registry via `register_openapi_metadata()`
 - Explicit `@openapi` always takes precedence over discovered metadata
@@ -230,8 +244,9 @@ back. Never imports or executes application code. Existing API defaults remain
 `/api`. In function_app.py use
 `resolve_route_prefix(Path(__file__).with_name("host.json"))` for `route_prefix=`.
 The CLI's `--route-prefix auto` reads beside the imported app module (otherwise
-cwd), honoring the environment override; an unreadable file falls back to `/api`
-with the same RuntimeWarning, which does not gate `--fail-on-warnings`. A literal
+cwd), honoring the environment override; unusable files or invalid JSON fail
+with exit 1 and no specification written. The Python helper retains its warning
+and fallback behavior. A literal
 auto prefix is `/auto`.
 Without auto, a differing file prefix produces a structured stderr JSON-line
 `route-prefix-mismatch` warning that gates `--fail-on-warnings` (exit 2).
@@ -286,6 +301,11 @@ def get_openapi_json(
     registry: OpenAPIRegistry | None = None,
     hoist_flat_schemas: bool = False,
     infer_auth_level: bool = False,
+    servers: list[dict[str, Any]] | None = None,
+    contact: dict[str, Any] | None = None,
+    license: dict[str, Any] | None = None,
+    external_docs: dict[str, Any] | None = None,
+    tags: list[dict[str, Any]] | None = None,
     app: object | None = None,
 ) -> str: ...
 ```
@@ -308,6 +328,12 @@ def get_openapi_yaml(
     registry: OpenAPIRegistry | None = None,
     hoist_flat_schemas: bool = False,
     infer_auth_level: bool = False,
+    servers: list[dict[str, Any]] | None = None,
+    contact: dict[str, Any] | None = None,
+    license: dict[str, Any] | None = None,
+    external_docs: dict[str, Any] | None = None,
+    tags: list[dict[str, Any]] | None = None,
+    app: object | None = None,
 ) -> str: ...
 ```
 
@@ -325,6 +351,10 @@ def render_swagger_ui(
     enable_client_logging: bool = False,
     *,
     forward_page_key_header: bool = False,
+    hsts: str | None = "max-age=31536000; includeSubDomains",
+    send_requested_with_header: bool = True,
+    asset_base_url: str = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.32.4",
+    oauth: SwaggerOAuthConfig | None = None,
 ) -> HttpResponse: ...
 ```
 
@@ -354,6 +384,7 @@ class OpenAPIOperationMetadata:
     summary: str = ""
     description: str = ""
     tags: list[str] = ["default"]
+    request_model: type | None = None
     request_body: dict[str, Any] | None = None
     request_body_required: bool = True
     response_model: type | None = None
@@ -526,16 +557,16 @@ def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
 
 1. **Declarative**: Metadata is colocated with handler code via decorator or registry
 2. **Pydantic-native**: Models = schema (Pydantic models auto-convert to JSON Schema)
-3. **Registry-based**: All metadata collected in global registry, generated on-demand
+3. **Registry-based**: Metadata is compiled on demand; root facades can select an app
 4. **Security-first**: Swagger UI includes CSP and HSTS headers by default
 5. **OpenAPI standard**: Compliant with OpenAPI 3.0.0, 3.1.0, and 3.2.0 specs
 6. **No code generation**: Specs are generated at runtime (no static codegen step)
 
 ## Limitations
 
-1. **Single app scope**: Registry is global; only one FunctionApp's endpoints per process
+1. **App selection**: Pass `app=` to a root generation facade to select that app's reachable handlers
 2. **No automatic routing**: Metadata doesn't auto-wire routes (use `@app.route()` or LangGraph adapter)
-3. **Pydantic v2 only**: Requires Pydantic v2 for model validation
+3. **Pydantic v2 only**: Requires Pydantic v2 for schema generation; does not validate runtime requests
 4. **Manual cleanup**: Call `clear_openapi_registry()` between test suites if needed
 5. **No validation hooks**: Package generates schema; validation is your responsibility
 
@@ -549,4 +580,4 @@ Used by:
 Used alongside:
 - `azure.functions.FunctionApp` — Core Azure Functions v2 runtime
 - `pydantic` — For model definitions and JSON Schema generation
-- `fastapi-style` docs — Similar API to FastAPI/Starlette
+- FastAPI applications keep their own OpenAPI generator; this package is not a FastAPI/Starlette compatibility layer
