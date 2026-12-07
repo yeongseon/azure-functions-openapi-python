@@ -393,6 +393,20 @@ before it resolves the prefix, so import-time side effects precede a configurati
 
 ## Change Discipline
 
+### Documentation discovery surface
+
+Use the existing Material for MkDocs components and palette rather than custom
+frontend assets. The landing page's primary action is the Quickstart; its reading
+order is audience/value, first run, observed output, then scope and deeper guides.
+Cards navigate to distinct tasks, not repeated feature claims. Contributor and
+release-process material remains under Contributing, with existing URLs intact.
+
+Layout: documentation landing — task navigation within readable prose → card-grid
+(https://github.com/changeroa/StyleGallery/blob/main/patterns/grid-repetition/card-grid.md);
+scroll owner: document; preserve source order and avoid fixed-width cards or
+nested scroll containers. Code and API tables may scroll within their own blocks,
+but must not widen the page. Verify 1440px and 390px in both Material palettes.
+
 - Changes to decorator behavior require strong regression coverage.
 - Changes to generated spec defaults must be treated as user-facing behavior changes.
 - Experimental APIs must be clearly labeled in code and docs.
