@@ -37,11 +37,13 @@ from azure_functions_openapi import (
 
 | Symbol | Kind | Purpose |
 | --- | --- | --- |
+| `__version__` | constant | Installed package version string |
+| `DocsRoutes` | dataclass | Registered handlers, optional OAuth callback and cache invalidation callable |
 | `openapi` | decorator | Attach operation metadata to function handlers |
 | `register_openapi_metadata` | function | Register metadata for dynamically-created endpoints |
 | `register_openapi_routes` | function | Explicitly register JSON, YAML, and Swagger UI routes on a supplied app |
 | `clear_openapi_registry` | function | Remove all entries from the registry |
-| `scan_endpoint_metadata` | function | Auto-discover validation metadata from `@validate_http` handlers |
+| `scan_endpoint_metadata` | function | Reconcile HTTP bindings, versioned endpoint metadata and supported inference |
 | `scan_validation_metadata` | function | **Deprecated** alias for `scan_endpoint_metadata` (emits `DeprecationWarning`; removed in a future minor release) |
 | `generate_openapi_spec` | function | Build OpenAPI dictionary from decorator registry |
 | `generate_openapi_report` | function | Build the spec plus a deterministic tuple of structured warnings (returns `SpecReport`) |
@@ -59,6 +61,12 @@ from azure_functions_openapi import (
 | `OPENAPI_VERSION_3_0` | constant | OpenAPI version string `"3.0.0"` |
 | `OPENAPI_VERSION_3_1` | constant | OpenAPI version string `"3.1.0"` |
 | `OPENAPI_VERSION_3_2` | constant | OpenAPI version string `"3.2.0"` |
+
+This inventory matches the 24 root `__all__` exports in the audited 0.32.1
+release. Other documented submodule APIs, such as
+[`SwaggerOAuthConfig`](swagger-oauth.md), are not root exports. Generated
+signatures below come from the checkout being built; check your installed
+version when reading development documentation.
 
 ## Route-prefix resolution
 
@@ -90,8 +98,9 @@ routes = register_openapi_routes(
 `register_openapi_routes()` is an explicit, opt-in convenience over three
 ordinary `app.route(...)` registrations. It does not replace Azure Functions
 routing and performs no import-time registration. The returned frozen
-`DocsRoutes` exposes the JSON, YAML, and docs handlers for tests and
-introspection; all three fields are `None` when `enabled=False`.
+`DocsRoutes` exposes JSON, YAML and docs handlers, `invalidate_cache`, and the
+optional `oauth_redirect` handler. When `enabled=False`, handler fields are
+`None`; `invalidate_cache` remains a no-op callable.
 
 The YAML route responds with `Content-Type: application/yaml`, the media type
 registered by RFC 9512. Earlier releases sent the unregistered
@@ -135,10 +144,9 @@ protocol-relative URLs are rejected. Custom CSP policies need `{nonce}` in
 
 `@openapi` stores metadata in a thread-safe registry and the spec functions read from that registry to generate output.
 
-```text
-@openapi metadata ---------> internal registry --> generate_openapi_spec --> JSON/YAML endpoint
-                                                    @validate_http metadata --> scan_endpoint_metadata(app) --^       `--> render_swagger_ui (docs)
-```
+Decorator and discovered endpoint metadata feed the registry, which feeds the
+spec compiler and JSON/YAML serializers. `render_swagger_ui` independently
+returns HTML; the browser downloads JSON from the configured spec URL.
 
 !!! note
     `get_openapi_json()` and `get_openapi_yaml()` return strings, not `HttpResponse`. Wrap the returned value in `func.HttpResponse` in your Azure Function route.
@@ -351,6 +359,36 @@ The sections below are generated directly from source docstrings.
 
 ::: azure_functions_openapi.host_config.resolve_route_prefix
 
+### Route registration and result
+
+::: azure_functions_openapi.register_openapi_routes
+
+::: azure_functions_openapi.DocsRoutes
+
+### Metadata registration and types
+
+::: azure_functions_openapi.register_openapi_metadata
+
+::: azure_functions_openapi.clear_openapi_registry
+
+::: azure_functions_openapi.OpenAPIOperationMetadata
+
+::: azure_functions_openapi.OpenAPIRegistry
+
+### Reports and errors
+
+::: azure_functions_openapi.generate_openapi_report
+
+::: azure_functions_openapi.SpecReport
+
+::: azure_functions_openapi.SpecWarning
+
+::: azure_functions_openapi.WarningCode
+
+::: azure_functions_openapi.OpenAPISpecConfigError
+
+::: azure_functions_openapi.SDKIncompatibleError
+
 ## Bridge: Auto-discover validation metadata
 
 ### `scan_endpoint_metadata`
@@ -393,8 +431,8 @@ the method, route or function name, conflicting item, and the `@openapi` and
 
 !!! warning "`scan_validation_metadata` is deprecated"
     `scan_validation_metadata()` is a deprecated alias for `scan_endpoint_metadata()`.
-    The scanner now consumes the namespace-neutral `"endpoint"` contract (the
-    `"validation"` namespace is only a fallback), so the old name is a misnomer.
+    The scanner consumes only the namespace-neutral `"endpoint"` contract;
+    the legacy `"validation"` namespace is not a fallback.
     Calling it forwards unchanged but emits a `DeprecationWarning`, and it will be
     removed in a future minor release. Switch to `scan_endpoint_metadata()`.
 
@@ -432,6 +470,9 @@ spec = report.spec
 | `SpecReport` | Dataclass with `spec: dict` and `warnings: tuple[SpecWarning, ...]` |
 | `SpecWarning` | Frozen dataclass: `code: WarningCode`, `message: str`, `function_name: str \| None`, plus optional `path`, `method`, and `location`; `to_dict()` includes every field for JSON |
 | `WarningCode` | `str`-based enum of stable codes: `version-skew`, `ambiguous-namespace`, `duplicate-operation`, `spec-validation`, `discovery-skipped`, `empty-discovery`, `method-binding-mismatch` |
+
+Additional codes are `version-downgrade-drop`, `schema-substitution`,
+`operation-skipped`, `unresolved-route`, and `route-prefix-mismatch`.
 
 The CLI also emits `route-prefix-mismatch` for a file prefix differing from its
 effective prefix; it gates `--fail-on-warnings`. Python generation does not
