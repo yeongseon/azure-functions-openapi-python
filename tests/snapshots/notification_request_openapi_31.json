@@ -27,7 +27,47 @@
             }
           },
           "422": {
-            "description": "Validation error"
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "loc": {
+                            "type": "array",
+                            "items": {
+                              "type": [
+                                "string",
+                                "integer"
+                              ]
+                            }
+                          },
+                          "msg": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "loc",
+                          "msg",
+                          "type"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -35,7 +75,55 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmailNotificationRequest"
+                "properties": {
+                  "to": {
+                    "description": "Recipient email addresses.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "title": "To",
+                    "type": "array"
+                  },
+                  "subject": {
+                    "description": "Email subject line.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "title": "Subject",
+                    "type": "string"
+                  },
+                  "body_text": {
+                    "description": "Plain-text email body.",
+                    "title": "Body Text",
+                    "type": "string"
+                  },
+                  "body_html": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Optional HTML email body.",
+                    "title": "Body Html"
+                  },
+                  "priority": {
+                    "default": "normal",
+                    "description": "Priority: low, normal, high.",
+                    "title": "Priority",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to",
+                  "subject",
+                  "body_text"
+                ],
+                "title": "EmailNotificationRequest",
+                "type": "object"
               }
             }
           }
@@ -63,6 +151,49 @@
           },
           "404": {
             "description": "Notification not found"
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "loc": {
+                            "type": "array",
+                            "items": {
+                              "type": [
+                                "string",
+                                "integer"
+                              ]
+                            }
+                          },
+                          "msg": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "loc",
+                          "msg",
+                          "type"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -70,8 +201,9 @@
             "name": "notification_id",
             "in": "query",
             "required": true,
-            "description": "Notification ID returned from the send endpoint.",
             "schema": {
+              "description": "Notification ID to look up.",
+              "title": "Notification Id",
               "type": "string"
             }
           }
@@ -81,57 +213,6 @@
   },
   "components": {
     "schemas": {
-      "EmailNotificationRequest": {
-        "properties": {
-          "to": {
-            "description": "Recipient email addresses.",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1,
-            "title": "To",
-            "type": "array"
-          },
-          "subject": {
-            "description": "Email subject line.",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Subject",
-            "type": "string"
-          },
-          "body_text": {
-            "description": "Plain-text email body.",
-            "title": "Body Text",
-            "type": "string"
-          },
-          "body_html": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Optional HTML email body.",
-            "title": "Body Html"
-          },
-          "priority": {
-            "default": "normal",
-            "description": "Priority: low, normal, high.",
-            "title": "Priority",
-            "type": "string"
-          }
-        },
-        "required": [
-          "to",
-          "subject",
-          "body_text"
-        ],
-        "title": "EmailNotificationRequest",
-        "type": "object"
-      },
       "NotificationAcceptedResponse": {
         "properties": {
           "notification_id": {

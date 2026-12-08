@@ -47,13 +47,10 @@ message returned `200`, and `{}` returned `422`. App-scoped generation with
 For a deployed custom prefix, configure the host too; see [Route Prefix](route-prefix.md).
 The [automatic bridge](usage.md#automatic-bridge-zero-duplication) explains merge rules.
 
-!!! warning "Existing notification example"
-    The [Notification Request example](examples/notification_request.md) explicitly
-    declares a body-less `422`. With this published pair, app-scoped generation
-    rejects its conflict with Validation's body-bearing `422`; direct invocation
-    still returns `202`/`422`. The example correction is tracked in
-    [#1021](https://github.com/yeongseon/azure-functions-openapi-python/issues/1021).
-    Use the non-duplicating composition above for a first integration.
+The [Notification Request example](examples/notification_request.md) follows the same
+rule: it declares only `202` and `404`, and Validation supplies the `422` and the
+query parameter. Redeclaring either with a different shape (for example a body-less
+`422`) is rejected as a conflict.
 
 ## Scaffold
 

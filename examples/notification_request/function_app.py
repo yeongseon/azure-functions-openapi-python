@@ -17,7 +17,7 @@ import azure.functions as func
 from azure_functions_validation import validate_http
 from pydantic import BaseModel, Field
 
-from azure_functions_openapi import get_openapi_json, get_openapi_yaml
+from azure_functions_openapi import get_openapi_json, get_openapi_yaml, scan_endpoint_metadata
 from azure_functions_openapi.decorator import openapi
 from azure_functions_openapi.swagger_ui import render_swagger_ui
 
@@ -80,7 +80,6 @@ _notifications: dict[str, dict[str, str]] = {}
             "description": "Notification queued for delivery",
             "content": {"application/json": {"schema": NotificationAcceptedResponse}},
         },
-        422: {"description": "Validation error"},
     },
 )
 @app.route(route="notifications/email", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
@@ -113,15 +112,6 @@ def send_notification(
     summary="Get notification status",
     description="Look up the delivery status of a previously queued notification.",
     tags=["notifications"],
-    parameters=[
-        {
-            "name": "notification_id",
-            "in": "query",
-            "required": True,
-            "description": "Notification ID returned from the send endpoint.",
-            "schema": {"type": "string"},
-        }
-    ],
     responses={
         200: {
             "description": "Notification status",
@@ -146,6 +136,11 @@ def get_notification_status(
         status=entry["status"],
         delivered_at=entry.get("delivered_at"),
     )
+
+
+# Merge the metadata published by @validate_http (the 422 response and the query
+# parameter) into the OpenAPI registry used by the routes below.
+scan_endpoint_metadata(app)
 
 
 # ---------------------------------------------------------------------------
