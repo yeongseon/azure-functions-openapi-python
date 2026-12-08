@@ -1144,23 +1144,10 @@ class TestValidateSpecExpanded:
     # Wildcard range codes: 1XX-5XX (OpenAPI 3.x §4.8.16)
     # ------------------------------------------------------------------
 
-    @pytest.mark.parametrize("code", ["1XX", "2XX", "3XX", "4XX", "5XX"])
+    @pytest.mark.parametrize(
+        "code", ["1XX", "2XX", "3XX", "4XX", "5XX", "1xx", "2xx", "3xx", "4xx", "5xx"]
+    )
     def test_wildcard_range_code_is_valid(self, code: str) -> None:
-        spec = {
-            "paths": {
-                "/ping": {
-                    "get": {
-                        "operationId": "ping",
-                        "responses": {code: {"description": "ok"}},
-                    }
-                }
-            }
-        }
-        warnings = _validate_spec(spec)
-        assert not any("Invalid response status" in w for w in warnings)
-
-    @pytest.mark.parametrize("code", ["1xx", "2xx", "3xx", "4xx", "5xx"])
-    def test_wildcard_range_code_lowercase_is_valid(self, code: str) -> None:
         spec = {
             "paths": {
                 "/ping": {
