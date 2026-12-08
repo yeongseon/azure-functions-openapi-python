@@ -9,6 +9,17 @@ theme:
   name: material
   logo: images/logo.png
   favicon: images/favicon.ico
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
   features:
     - navigation.tabs
     - navigation.sections
@@ -19,47 +30,58 @@ nav:
   - Getting Started:
       - Installation: installation.md
       - Quickstart: getting-started.md
+      - Core Concepts: concepts.md
       - Configuration: configuration.md
-  - User Guide:
+  - Guides:
       - Usage: usage.md
       - Migrating to unified params: migration/unified-params.md
       - Migrating off the validation namespace: migration/endpoint-namespace.md
       - CLI: cli.md
       - Route Prefix: route-prefix.md
-      - Architecture: architecture.md
-  - Deployment:
+      - Swagger OAuth: swagger-oauth.md
+      - Producer Guide: extending/producer-guide.md
       - Choose a Plan: choose-a-plan.md
       - Deploy to Azure: deployment.md
+      - FAQ: faq.md
   - Examples:
-      - Webhook Receiver: examples/webhook_receiver.md
-      - Report Jobs: examples/report_jobs.md
-      - Notification Request: examples/notification_request.md
-      - Inference Cookbook: examples/inference_cookbook.md
-      - Partner Import Bridge: examples/partner_import_bridge.md
-      - HTTP Error Responses: examples/http_error_responses.md
-      - Decorator Order: examples/decorator_order.md
-      - Querystring Encoding (3.2): examples/querystring_encoding.md
-      - Response Shorthand Generics: examples/response_shorthand_generics.md
-      - Versioned Response Metadata: examples/versioned_response_metadata.md
+      - Basic API:
+          - Webhook Receiver: examples/webhook_receiver.md
+          - Inference Cookbook: examples/inference_cookbook.md
+      - Request/Response:
+          - HTTP Error Responses: examples/http_error_responses.md
+          - Response Shorthand Generics: examples/response_shorthand_generics.md
+      - Blueprint:
+          - Discovery concepts: concepts.md
+      - Advanced schema:
+          - Querystring Encoding (3.2): examples/querystring_encoding.md
+          - Versioned Response Metadata: examples/versioned_response_metadata.md
+      - Decorator integration:
+          - Published companions: integrations.md
+          - Notification Request: examples/notification_request.md
+          - Partner Import Bridge: examples/partner_import_bridge.md
+          - Decorator Order: examples/decorator_order.md
+      - Security & deployment:
+          - Report Jobs: examples/report_jobs.md
+          - Deployment guide: deployment.md
+  - Architecture: architecture.md
   - API Reference: api.md
-  - Extending:
-      - Producer Guide: extending/producer-guide.md
+  - Troubleshooting: troubleshooting.md
+  - Security: security.md
   - Contributing:
       - Development: development.md
       - Testing: testing.md
       - Guidelines: contributing.md
       - Agent Playbook: agent-playbook.md
       - Review Evidence Policy: review-evidence-policy.md
-  - Decisions:
-      - "ADR 0001: Inference default policy": decisions/0001-inference-default-policy.md
-  - Troubleshooting: troubleshooting.md
-  - FAQ: faq.md
-  - Security: security.md
-  - Release Process: release_process.md
-  - Release History: release_history.md
+      - Release Process: release_process.md
+      - Release History: release_history.md
+      - Decisions:
+          - "ADR 0001: Inference default policy": decisions/0001-inference-default-policy.md
   - Changelog: changelog.md
 
 markdown_extensions:
+  - attr_list
+  - md_in_html
   - admonition
   - toc:
       permalink: true

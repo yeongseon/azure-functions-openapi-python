@@ -13,6 +13,41 @@ This document explains how `azure-functions-openapi` transforms decorator metada
 
 The architecture operates in two phases: import-time registration and on-demand consumption.
 
+```mermaid
+flowchart TD
+    subgraph APP["User application"]
+        A["FunctionApp / registered Blueprint"]
+        M["@openapi / endpoint metadata"]
+    end
+    subgraph LIB["Library - Python worker process"]
+        D["SDK adapter and discovery"]
+        R["Metadata reconciliation / OpenAPIRegistry"]
+        S["Schema extraction and version conversion"]
+        C["spec.py compilation"]
+        J["JSON / YAML serialization"]
+        U["Swagger UI HTML renderer"]
+    end
+    subgraph HOST["Functions host"]
+        H["Routing / auth level / HTTP responses"]
+    end
+    subgraph BROWSER["Browser"]
+        B["Swagger UI loads assets and spec"]
+    end
+    A --> D --> R
+    M --> R
+    R --> S --> C --> J
+    J --> H
+    U --> H
+    H --> B
+    B -.->|GET spec JSON| H
+```
+
+The host runs and routes the user application's HTTP functions. The library
+discovers bindings and compiles descriptions; it neither hosts HTTP itself nor
+enforces API authentication. The browser runs Swagger UI and fetches the JSON
+document separately from its HTML. The CLI can serialize the same document to a
+file without a running Functions host.
+
 ### Phase 1: Import-Time Registration
 
 1. Python imports function modules.
@@ -29,7 +64,6 @@ sequenceDiagram
     participant Reg as OpenAPIRegistry
     participant UI as render_swagger_ui()
 
-    rect rgb(240, 248, 255)
     note over Client,Reg: Spec Request (/api/openapi.json or /api/openapi.yaml)
     Client->>Endpoint: GET /api/openapi.json
     Endpoint->>Gen: get_openapi_json() or get_openapi_yaml()
@@ -38,16 +72,13 @@ sequenceDiagram
     Gen->>Gen: compile spec + resolve schemas
     Gen-->>Endpoint: JSON or YAML string
     Endpoint-->>Client: HttpResponse (200, application/json)
-    end
 
-    rect rgb(255, 248, 240)
     note over Client,UI: Docs Request (/api/docs)
     Client->>Endpoint: GET /api/docs
     Endpoint->>UI: render_swagger_ui(openapi_url=...)
     UI-->>Endpoint: HTML + security headers
     Endpoint-->>Client: HttpResponse (200, text/html)
     note over Client: Browser fetches spec from openapi_url
-    end
 ```
 
 Note: `render_swagger_ui()` does not generate or embed the OpenAPI spec. It returns HTML that instructs the browser to fetch the spec from a configured URL. The CLI (`azure-functions-openapi generate`) is another on-demand consumer that imports the app module to trigger registration, then compiles the spec to file or stdout.
@@ -64,13 +95,10 @@ sequenceDiagram
     participant Handler as Function Handler
     participant Reg as OpenAPIRegistry
 
-    rect rgb(240, 248, 255)
     note over Worker,Reg: Import Time (startup)
     Worker->>Worker: import function modules
     Worker->>Reg: @openapi() registers metadata
-    end
 
-    rect rgb(255, 248, 240)
     note over Client,Handler: Request Time (per invocation)
     Client->>Host: HTTP Request
     Host->>Worker: forward to Python worker
@@ -79,18 +107,30 @@ sequenceDiagram
     Handler-->>Worker: return HttpResponse
     Worker-->>Host: response
     Host-->>Client: HTTP Response
-    end
 ```
 
-The registry is consumed only when a client explicitly requests the spec (`GET /api/openapi.json`) or docs (`GET /api/docs`). Normal API requests bypass the registry entirely.
+The registry is consumed during specification generation, whether requested over
+HTTP, invoked directly or exported by the CLI. Requesting `/api/docs` only renders
+HTML; the browser's subsequent spec download triggers generation. Normal API
+requests bypass the registry entirely.
 
 ## How Route Discovery Works
 
-Discovery is how this package finds every HTTP route on a `FunctionApp` and reconciles it with `@openapi(...)` metadata. It runs at **import time** inside `function_app.py` (via `scan_endpoint_metadata`), when `generate_openapi_spec(app=app)` receives the app, or on demand from the CLI (`generate --app module:variable`). Route and method come **binding-first**: the Azure `@app.route(...)` binding is the source of truth, and `@openapi(...)` only enriches the operation the binding already defines. For the shared `FunctionBuilder` background this relies on, see [How the worker binds handlers §2](https://yeongseon.dev/azure-functions-python/platform/how-the-worker-binds-handlers/).
+Discovery enumerates HTTP bindings on a `FunctionApp` or Blueprint and reconciles
+them with decorator metadata, accepted endpoint hints and supported inference.
+It runs when explicitly scanned (which may be during module import), when a root
+generation facade receives `app=`, or when the CLI selects `module:variable`.
+The Azure binding controls the route the host serves; OpenAPI metadata never
+changes routing. Explicit documentation overrides must still agree with it.
 
 ### Enumerating functions without breaking boot
 
-The SDK offers no public, side-effect-free way to *list* functions. `FunctionRegister.get_functions()` is **not idempotent** — it accumulates into `functions_bindings` and raises `ValueError: Function <name> does not have a unique function name` on a second call. Since discovery runs at import time, calling `get_functions()` would poison the state the Azure worker itself later indexes, and the user's Function App would fail to boot. Discovery therefore **never calls `get_functions()`**. Instead it reads the builder list (`app._function_builders`) and calls the public, idempotent `FunctionBuilder.build()`, which returns the *same* cached `Function` on every call without touching `functions_bindings`. All SDK-private access is confined to one adapter module (`src/azure_functions_openapi/adapters/azure_functions.py:1-24`).
+The adapter deliberately avoids `FunctionApp.get_functions()`, whose repeated
+indexing can affect the SDK's function-name validation state. It enumerates the
+private builder list and calls public `FunctionBuilder.build()`, then public
+`Function` accessors. SDK-private reads stay in
+`adapters/azure_functions.py`, including guarded reads for incomplete builders
+and best-effort diagnostic attribution; there is not just one private token.
 
 Because `build()` is idempotent, **re-scanning is safe**: repeated scans neither duplicate nor drop per-method operations (`tests/test_bridge.py:423-470`), and an isolated re-scan is byte-for-byte stable (`tests/test_spec_warnings.py:647-666`).
 
@@ -148,10 +188,28 @@ flowchart TD
 
 ### `openapi.py`
 
-- Compiles registry into OpenAPI document via `generate_openapi_spec()`.
-- Serializes to JSON (`get_openapi_json`) and YAML (`get_openapi_yaml`).
-- Supports OpenAPI 3.0.0, 3.1.0, and 3.2.0 output (3.1/3.2 convert `nullable` to union types, `example` to `examples`; 3.2.0 is a backward-compatible superset of 3.1.0).
-- Resolves routes, methods, request/response schemas, Pydantic model components, and security schemes.
+This old module path is a deprecated forwarding shim, not the compiler. Its
+heading is retained for existing links. See [import migration](usage.md#import-path-migration).
+
+### `spec.py` and schema helpers
+
+- `spec.py` compiles registry snapshots into OpenAPI 3.0.0, 3.1.0 or 3.2.0.
+- Private `_spec_*` helpers resolve operations, build schema-bearing parts and
+  apply security and version-specific stages.
+- `utils.py` extracts Pydantic schemas, rewrites references and resolves component
+  collisions. There is no `schema.py` module.
+- `_schema_version_conversion.py` and `_schema_3_0_preparation.py` own schema-only
+  transformations; they do not discover functions or process requests.
+- Package-root facades in `__init__.py` prepare optional app discovery and
+  serialize JSON/YAML; the low-level compiler remains SDK-free.
+
+### Discovery and route helpers
+
+`adapters/azure_functions.py` isolates SDK inspection. `bridge.py` coordinates
+`_bridge_discovery`, `_bridge_metadata` and `_bridge_registration` to interpret
+bindings, merge endpoint hints and register operations. `docs_routes.py`
+registers ordinary documentation routes and calls the root facades when serving
+the spec. `host_config.py` resolves explicitly requested host-prefix configuration.
 
 ### `registry.py`
 
@@ -176,7 +234,7 @@ flowchart TD
 
 - Parses `azure-functions-openapi generate` command.
 - Outputs JSON or YAML to stdout or file.
-- Selects OpenAPI version (`3.0` or `3.1`).
+- Selects OpenAPI version (`3.0.0`, `3.1.0`, or `3.2.0`).
 
 ### `exceptions.py`
 
@@ -184,7 +242,8 @@ flowchart TD
 
 ## Public API Boundary
 
-Exported symbols (via `__all__`):
+Selected exports (the complete `__all__` inventory is in the
+[API Reference](api.md#public-api-surface)):
 
 - `openapi` — decorator for annotating function handlers
 - `generate_openapi_spec` — compile registry into spec dictionary
@@ -199,19 +258,26 @@ Exported symbols (via `__all__`):
 
 CLI contract: `azure-functions-openapi generate` (entrypoint: `azure_functions_openapi.cli:main`).
 
-Everything else (registry internals, utility functions, module layout) is implementation detail.
+The inventory also includes route helpers, registry and metadata types, scanners
+and structured reports. Private helpers and module layout are implementation
+details; this page is an explanation, not a second API inventory.
 
 ## Key Design Decisions
 
 ### Runtime-Decorator Driven Metadata
 
-No function source parsing. All metadata is captured through the `@openapi(...)` decorator at import time. This means the registry only contains what users explicitly declare.
+No function source parsing is required. Metadata can come from `@openapi`,
+programmatic registration, versioned endpoint hints, or supported annotation and
+opt-in docstring inference. Explicit metadata takes precedence over inference.
 
 ### In-Process Registry (No Persistence)
 
 The registry exists in process memory only. There is no file, database, or external cache. This keeps the architecture simple but requires that all function modules are imported before spec generation.
 
-Spec compilation is intentionally on demand and has no library-level cache. Generating on every request is reasonable for small registries or infrequently requested documentation endpoints. For larger registries or frequently requested specs, cache the serialized result at the application or platform layer after all function modules have imported; the registry is normally static after import:
+Low-level compilation is on demand and uncached. The route helper optionally
+caches serialized representations with `cache_spec=True`; call the returned
+`routes.invalidate_cache()` when inputs change. Applications serving manual
+routes can instead cache a serialized result after imports complete:
 
 ```python
 from azure_functions_openapi import get_openapi_json
@@ -243,7 +309,9 @@ Every ceiling is more than three times the measured baseline. A separate, noise-
 
 ### Separate Spec Generation and UI Rendering
 
-`openapi.py` and `cli.py` are registry consumers that compile the spec on demand. `swagger_ui.py` is independent — it does not access the registry. It returns HTML that instructs the browser to fetch the spec from a configured URL. This means the spec endpoint and docs endpoint can be deployed or disabled independently.
+`spec.py` compiles the document for facades and the CLI. `swagger_ui.py` does not
+access the registry: it returns HTML instructing the browser to fetch the spec.
+The specification and UI endpoints can be enabled or disabled independently.
 
 ### Thread-Safe Registration
 
