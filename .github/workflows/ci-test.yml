@@ -399,14 +399,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install "azure-functions==1.21.0" "pydantic==2.11.0"
           pip install -e ".[dev]"
+          # PyYAML 5.1 is the verified floor but is older than the bandit
+          # dev tool allows (>=5.3.1), so pin it after the dev install. It has no
+          # cp311 wheel and is built from the sdist.
+          pip install --no-deps "PyYAML==5.1"
 
       - name: Assert the declared runtime floors are resolved
         run: |
-          pip show azure-functions pydantic azure-functions-openapi
+          pip show azure-functions pydantic PyYAML azure-functions-openapi
           python - <<'PY'
           from importlib.metadata import version
 
-          for name, expected in (("azure-functions", "1.21.0"), ("pydantic", "2.11.0")):
+          for name, expected in (("azure-functions", "1.21.0"), ("pydantic", "2.11.0"), ("PyYAML", "5.1")):
               resolved = version(name)
               print(f"resolved {name}={resolved}")
               assert resolved == expected
