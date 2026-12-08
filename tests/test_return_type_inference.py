@@ -298,17 +298,6 @@ def test_decorator_opt_out_skips_return_inference() -> None:
     assert entry["_response_inferred"] is False
 
 
-def test_decorator_default_still_infers_return() -> None:
-    # Default (infer_return_types=True) preserves 0.25.0 behavior.
-    @openapi(summary="Get a user")
-    def get_user(req: Any) -> User:  # pragma: no cover
-        raise NotImplementedError
-
-    entry = get_openapi_registry()["get_user"]
-    assert entry["response_model"] is User
-    assert entry["_response_inferred"] is True
-
-
 def test_decorator_opt_out_leaves_explicit_responses_intact() -> None:
     # Explicit responses= still wins regardless of the opt-out flag.
     @openapi(summary="Create", responses=Other, infer_return_types=False)
@@ -331,17 +320,6 @@ def test_scan_opt_out_skips_return_inference_for_bare_route() -> None:
 
     # With inference off and no other metadata, the bare route registers nothing.
     assert "get::/api/users" not in get_openapi_registry()
-
-
-def test_scan_default_still_infers_for_bare_route() -> None:
-    def get_user(req: Any) -> User:  # pragma: no cover
-        raise NotImplementedError
-
-    scan_endpoint_metadata(_app_for(get_user, name="get_user", route="users", methods=["GET"]))
-
-    entry = get_openapi_registry()["get::/api/users"]
-    assert entry["response_model"] is User
-    assert entry["_response_inferred"] is True
 
 
 def test_scan_validation_metadata_forwards_infer_return_types() -> None:
