@@ -436,6 +436,30 @@ the method, route or function name, conflicting item, and the `@openapi` and
     Calling it forwards unchanged but emits a `DeprecationWarning`, and it will be
     removed in a future minor release. Switch to `scan_endpoint_metadata()`.
 
+## Failure behavior
+
+Verified by running each entry point against the failure (`tests/test_failure_behavior_matrix.py`).
+"JSON/YAML" means `get_openapi_json` and `get_openapi_yaml`; "dict/report" means
+`generate_openapi_spec` and `generate_openapi_report`.
+
+| Failure | Dict / report | JSON / YAML | Decorator `@openapi` | CLI `generate` |
+| --- | --- | --- | --- | --- |
+| Invalid configuration (e.g. unsupported `openapi_version`, strict-mode validation errors) | `OpenAPISpecConfigError` (a `ValueError`), no cause, no error log | same exception, unwrapped | `OpenAPISpecConfigError`, logged once, re-raised | `Error: <message>` on stderr, exit `1` |
+| Invalid decorator input (bad `parameters`, `method`, unsupported route token) | n/a | n/a | original `ValueError` / `TypeError` / `UnsupportedRouteTemplateError`, logged once, re-raised unwrapped | n/a |
+| SDK incompatibility | `SDKIncompatibleError` (subclass of `OpenAPISpecConfigError`) propagates unchanged | same | same, logged once | `Error: <message>` on stderr, exit `1` |
+| Registry entry cannot be processed, `strict=False` | entry omitted, logged once (`Failed to process function <name>`), reported as a skipped-operation warning | same | n/a | n/a (not exercised) |
+| Registry entry cannot be processed, `strict=True` | original `KeyError` / `TypeError` / `ValueError` re-raised, logged once | `RuntimeError("Failed to generate OpenAPI JSON"/"YAML")` with the original as `__cause__` | n/a | n/a (not exercised) |
+| Any other unexpected error | `RuntimeError("Failed to generate OpenAPI specification")` with `__cause__` | `RuntimeError("Failed to generate OpenAPI JSON"/"YAML")` with `__cause__` | `RuntimeError("Failed to register OpenAPI metadata ...")` with `__cause__` | `Failed to generate OpenAPI specification: <message>`, exit `1` |
+
+Catch contracts: `SDKIncompatibleError` is an `OpenAPISpecConfigError`, which is a
+`ValueError`, so `except ValueError` and `except OpenAPISpecConfigError` keep catching
+configuration and SDK failures. The wrapped failures are `RuntimeError`.
+
+Known quirks, preserved for compatibility: `generate_openapi_spec(route_prefix=5)`
+raises a raw `AttributeError` (the argument is not validated), while the JSON/YAML
+facades wrap the same failure in `RuntimeError`; and strict-mode entry failures are
+raised raw by dict/report but wrapped by JSON/YAML.
+
 ## Structured warnings
 
 `generate_openapi_report()` mirrors `generate_openapi_spec()` but returns a
