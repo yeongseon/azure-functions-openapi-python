@@ -200,7 +200,12 @@ Tags are validated to:
 
 ### Caching
 
-Caching should be handled at the application or platform level. Per-request generation is acceptable for a small registry or an infrequently requested documentation endpoint. For a larger registry or a frequently requested endpoint, generate the serialized spec after imports complete (or on the first request), store it in a module global, and return that immutable string on later requests. Invalidate it only if the application deliberately registers operations after import. The library does not cache because it cannot know when an application's registry is complete.
+Per-request generation is acceptable for a small registry or an infrequently
+requested documentation endpoint. The route helper offers opt-in
+`cache_spec=True`; call `routes.invalidate_cache()` after changing app metadata
+or options. Manual endpoints can cache a serialized spec after imports complete
+and invalidate it when their inputs change. See [conditional requests and
+caching](usage.md#conditional-requests-and-caching-of-served-specifications).
 
 ```python
 _OPENAPI_JSON = get_openapi_json(title="Sample API", app=app)
@@ -216,8 +221,8 @@ Use platform response caching only when its access controls and invalidation pol
 
 ### For Developers
 
-1. **Always validate input**: Use the built-in validation functions
-2. **Sanitize user data**: Let the library handle sanitization
+1. **Always validate input**: Validate request data in your handler or a runtime validation layer; this package validates documentation metadata, not incoming requests
+2. **Sanitize user data**: Apply application-specific sanitization yourself; OpenAPI generation does not sanitize handler inputs
 3. **Use HTTPS**: Ensure your Azure Functions use HTTPS
 4. **Monitor logs**: Check error logs for security issues
 5. **Keep dependencies updated**: Regularly update the library
@@ -259,7 +264,9 @@ meta tag. The default policy permits only same-origin spec/API connections.
 
 ### Security Headers
 
-Security headers are automatically added to all responses. You can customize them by modifying the `render_swagger_ui` function.
+Security headers are added to Swagger UI responses, not all application responses.
+Use the renderer's documented options (such as `custom_csp` and `hsts`) rather
+than modifying the library function.
 
 
 ### Logging
