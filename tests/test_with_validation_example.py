@@ -156,3 +156,17 @@ def test_openapi_spec_includes_notification_paths() -> None:
     responses = payload["paths"]["/api/notifications/email"]["post"]["responses"]
     assert set(responses) == {"202", "422"}
     assert "200" not in responses
+
+
+def test_app_scoped_generation_does_not_conflict_with_validation() -> None:
+    from azure_functions_openapi import generate_openapi_spec
+
+    fa = _load_example_module()
+
+    spec = generate_openapi_spec(app=fa.app)
+
+    responses = spec["paths"]["/api/notifications/email"]["post"]["responses"]
+    assert set(responses) == {"202", "422"}
+    assert "content" in responses["422"]
+    status_params = spec["paths"]["/api/notifications/status"]["get"]["parameters"]
+    assert [p["name"] for p in status_params] == ["notification_id"]

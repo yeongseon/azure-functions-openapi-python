@@ -21,7 +21,7 @@ Source: `examples/notification_request/function_app.py`
 - `@openapi` and `@validate_http` stacked on the same handler
 - `requests=` parameter for request model (unified param)
 - `responses=` for response schema (unified param)
-- `responses` map for multi-status documentation (202, 404, 422)
+- `responses` map for multi-status documentation (202, 404); Validation supplies the `422`
 - Shared Pydantic models between OpenAPI and validation decorators
 
 ## Data models
@@ -68,15 +68,13 @@ Both decorators share the same Pydantic model:
             "description": "Notification queued for delivery",
             "content": {"application/json": {"schema": NotificationAcceptedResponse}},
         },
-        422: {"description": "Validation error"},
     },
-    )
+)
 @app.route(route="notifications/email", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 @validate_http(body=EmailNotificationRequest, response_model=NotificationAcceptedResponse)
 def send_notification(
     req: func.HttpRequest, body: EmailNotificationRequest
-) -> NotificationAcceptedResponse:
-    ...
+) -> NotificationAcceptedResponse: ...
 ```
 
 The status endpoint uses query parameter validation:
@@ -88,15 +86,6 @@ The status endpoint uses query parameter validation:
     summary="Get notification status",
     description="Look up the delivery status of a previously queued notification.",
     tags=["notifications"],
-    parameters=[
-        {
-            "name": "notification_id",
-            "in": "query",
-            "required": True,
-            "description": "Notification ID returned from the send endpoint.",
-            "schema": {"type": "string"},
-        }
-    ],
     responses={
         200: {
             "description": "Notification status",
@@ -108,8 +97,7 @@ The status endpoint uses query parameter validation:
 @validate_http(query=NotificationStatusQuery, response_model=NotificationStatusResponse)
 def get_notification_status(
     req: func.HttpRequest, query: NotificationStatusQuery
-) -> NotificationStatusResponse | func.HttpResponse:
-    ...
+) -> NotificationStatusResponse | func.HttpResponse: ...
 ```
 
 ## Run locally
@@ -164,7 +152,8 @@ curl -X POST "http://localhost:7071/api/notifications/email" \
 Expected behavior:
 
 - request fails validation
-- response status `422` with validation error details
+- response status `422` with `{"detail": [{"loc": ..., "msg": ..., "type": ...}], "error_format_version": 1}`
+- a body that is not valid JSON returns `400` with the same shape (Validation does not publish a `400` response, so it is not in the spec)
 
 ### 3) Get notification status
 
@@ -200,7 +189,8 @@ You should see:
 
 - two operations under `notifications` tag
 - `EmailNotificationRequest` and `NotificationAcceptedResponse` schemas
-- query parameter `notification_id` on the status endpoint
+- query parameter `notification_id` on the status endpoint (from `NotificationStatusQuery`, via Validation)
+- `422` responses on both operations, discovered from `@validate_http`
 
 ## Open Swagger UI
 
@@ -219,7 +209,7 @@ Expected behavior:
 - Stack `@openapi` and `@validate_http` on the same handler for synchronized docs and validation
 - Use shared Pydantic models to prevent schema drift between spec and runtime
 - Return explicit `func.HttpResponse` with `status_code=202` for async operations (bypasses `@validate_http` default 200)
-- Add `422` response documentation for validation error paths
+- Do not redeclare the `422` response, the body or the query parameters that `@validate_http` already publishes: Validation owns runtime validation and its metadata is merged into the spec. A body-less `422` or a differently shaped schema for the same status or parameter is a configuration error. Declare only what Validation does not know, such as `404`.
 
 ## Next example
 
