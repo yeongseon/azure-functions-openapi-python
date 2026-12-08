@@ -32,7 +32,11 @@ dependencies = [
     "azure-functions>=1.21.0,<2.0.0; python_version < '3.13'",
     "azure-functions>=1.21.0,<3.0.0; python_version >= '3.13'",
     "pydantic>=2.11.0,<3.0",
-    "PyYAML",
+    # 5.1 is the oldest release whose safe_dump accepts sort_keys=False (used for
+    # YAML output); 3.13 raises TypeError. Verified on Python 3.11 by the
+    # minimum-dependencies job in ci-test.yml. 5.1 has no cp311 wheel (wheels
+    # start at 6.0), so a floor install builds from the sdist; see #968.
+    "PyYAML>=5.1",
 ]
 
     [project.urls]

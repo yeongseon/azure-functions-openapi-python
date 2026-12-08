@@ -105,6 +105,19 @@ as well:
 pydantic>=2.11.0
 ```
 
+## Dependency Floors
+
+Declared runtime floors are `azure-functions>=1.21.0`, `pydantic>=2.11.0` and
+`PyYAML>=5.1`. The `minimum-dependencies` CI job installs the exact floors on
+Python 3.11 and runs the full test suite.
+
+`PyYAML>=5.1` is a parser/API requirement: YAML output uses
+`yaml.safe_dump(..., sort_keys=False)`, and `sort_keys` was added in PyYAML 5.1
+(3.13 raises `TypeError`). It is separate from wheel availability: PyYAML
+publishes CPython 3.11 wheels only from 6.0, so installing 5.1 on Python 3.11
+builds from the source distribution. PyYAML 5.4.1 fails to build from source with
+current Cython, but is not needed as a floor.
+
 ## Local Development Setup
 
 Clone the repository and create a virtual environment:
