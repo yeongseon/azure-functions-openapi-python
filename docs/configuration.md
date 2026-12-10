@@ -159,6 +159,11 @@ the disagreement is reported — as a warning normally, and as an error under
 
 ### Request/response models
 
+For model declarations, raw-schema alternatives and status-code maps, use
+[Request and response schema styles](usage.md#request-and-response-schema-styles).
+The [migration guide](migration/unified-params.md) covers replacing the removed
+decorator arguments with `requests=` and `responses=`.
+
 Explicit model conversion failures are operation-attributed. With
 `strict=True`, generation raises and preserves the conversion exception as the
 cause; the error identifies the method, normalized emitted path (including the
@@ -167,40 +172,6 @@ occurred in the request body or a response status. In non-strict mode, generatio
 keeps the existing generic-schema/default-response fallback and records a
 `schema-substitution` `SpecWarning` whose optional `method`, `path`, and
 `location` fields carry the same context.
-
-```python
-class ProductCreate(BaseModel):
-    name: str
-
-
-class ProductResponse(BaseModel):
-    id: int
-    name: str
-
-
-# Single typed response — fully migratable to the unified parameters:
-@openapi(
-    summary="Create product",
-    method="post",
-    requests=ProductCreate,
-    responses=ProductResponse,
-)
-
-
-# Model-derived 200 plus extra status codes — one unified `responses=` map:
-@openapi(
-    summary="Create product",
-    method="post",
-    requests=ProductCreate,
-    responses={
-        201: {
-            "description": "Created",
-            "content": {"application/json": {"schema": ProductResponse}},
-        },
-        400: {"description": "Bad request"},
-    },
-)
-```
 
 ## OpenAPI version selection
 
@@ -652,7 +623,18 @@ The generated spec merges global and decorator-defined schemes into `components.
 
 ## Validation and safety rules
 
-The library validates and sanitizes:
+**Specification validation is not runtime request validation.** These checks
+run when metadata is registered or a document is generated, not when a client
+calls your business endpoint.
+
+| Check | What it checks | What it does not prove |
+| --- | --- | --- |
+| Metadata registration | Route syntax, operation-ID sanitization, parameter shape and security requirement types | That an incoming request matches a declared model |
+| Generation diagnostics (`strict=True`, CLI `--strict`) | Processing failures and built-in consistency checks, such as duplicate operation IDs, path-parameter mismatches and lossy version conversion | Complete OpenAPI conformance or agreement with handler behavior |
+| External specification validator | The exported document against the validator's supported OpenAPI version | That the deployed API accepts or returns the documented payloads |
+| Runtime validation | Actual request values and handler results, when your handler or an optional validation layer checks them | Enabled merely by passing models to `@openapi` |
+
+During registration, the library validates and sanitizes:
 
 - route paths (`validate_route_path`)
 - operation IDs (`sanitize_operation_id`)
@@ -660,6 +642,27 @@ The library validates and sanitizes:
 - security requirement object types
 
 Invalid values raise `ValueError` during decorator registration.
+
+At generation time, built-in spec consistency findings are logged in non-strict
+mode and raise `OpenAPISpecConfigError` in strict mode. Not every diagnostic is
+a strict-mode error; for example, `unresolved-route` remains non-fatal. The CLI's
+`--fail-on-warnings` applies its separate warning gate. See
+[structured warnings](api.md#structured-warnings) and
+[failure behavior](api.md#failure-behavior) for the exact contracts.
+
+Passing `requests=Model`, `responses=Model`, `path=Model` or `headers=Model`
+describes schemas only. It does not call the model on incoming data, serialize
+the handler's return value, or install automatic `400`/`422` responses. For
+example, a required field in the spec does not make a handler reject a missing
+field. Keep parsing and error handling in your handler, or use the optional
+[runtime Validation integration](integrations.md#validation). Discovering that
+companion's metadata describes its existing behavior; the scan does not install
+runtime validation either.
+
+For document-conformance commands, see
+[Validate generated output](cli.md#validate-generated-output). For evidence of
+runtime behavior, invoke the actual handler and test the hosted endpoint;
+a valid specification alone is not that evidence.
 
 ## Cross-links
 

@@ -295,7 +295,14 @@ See [Route Prefix](route-prefix.md) for precedence and file location.
 
 ## Validate generated output
 
-Use a validator in local checks and CI:
+`generate --strict` runs this package's built-in generation checks; it is not a
+complete OpenAPI conformance validator. Neither it nor an external validator
+parses live requests or checks handler responses. See
+[specification versus runtime validation](configuration.md#validation-and-safety-rules)
+for the boundaries.
+
+Use an external validator that supports your chosen OpenAPI version in local
+checks and CI:
 
 ```bash
 pip install openapi-spec-validator
