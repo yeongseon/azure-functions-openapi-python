@@ -1,3 +1,7 @@
+---
+description: "Install azure-functions-openapi from PyPI, check the supported Python and Azure Functions SDK versions, and verify the installation."
+---
+
 # Installation
 
 ## Requirements

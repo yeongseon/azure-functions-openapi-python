@@ -1,3 +1,7 @@
+---
+description: "Configure azure-functions-openapi: OpenAPI version, metadata, documentation routes, security schemes and optional Swagger UI sign-in."
+---
+
 # Configuration
 
 For opt-in public-client Entra authorization-code sign-in, see

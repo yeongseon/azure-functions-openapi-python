@@ -1,3 +1,7 @@
+---
+description: "Document Azure Functions Python v2 HTTP handlers with @openapi: parameters, request bodies, responses, security and production patterns."
+---
+
 # Usage Guide
 
 This guide shows how to document Azure Functions Python v2 HTTP handlers with `azure-functions-openapi` using production-ready patterns.

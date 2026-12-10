@@ -1,3 +1,7 @@
+---
+description: "Public runtime API reference for azure-functions-openapi: decorators, spec generation functions and route registration helpers."
+---
+
 # API Reference
 
 This page documents the public runtime API exposed by `azure-functions-openapi`.

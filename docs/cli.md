@@ -1,3 +1,7 @@
+---
+description: "Generate and export OpenAPI JSON or YAML from decorated Azure Functions handlers with the azure-functions-openapi command line."
+---
+
 # CLI Guide
 
 `azure-functions-openapi` ships with a CLI entry point for generating OpenAPI output from decorated handlers.

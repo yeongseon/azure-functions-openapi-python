@@ -1,3 +1,7 @@
+---
+description: "Quickstart: decorate an Azure Functions Python HTTP handler, serve the OpenAPI JSON, YAML and Swagger UI, and export the spec from the CLI."
+---
+
 # Getting Started
 
 This quickstart takes you from zero to a working Azure Functions API with:
