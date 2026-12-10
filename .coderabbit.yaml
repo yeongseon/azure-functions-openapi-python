@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+inheritance: true
+early_access: false
+tone_instructions: "Be concise and evidence-based. Prioritize correctness, security, compatibility, and regressions. Identify the affected behavior and actionable fix. Distinguish blocking findings from optional suggestions."
+reviews:
+  profile: chill
+  auto_approvals:
+    enabled: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Follow AGENTS.md and CONTRIBUTING.md and their applicable linked guides.
+        Apply the same acceptance criteria to human-authored and AI-assisted changes.
+        Focus on observable defects, security, compatibility, and maintainability.
+        Treat deterministic CI results as authoritative; do not duplicate formatting-only findings.
+        Do not imply that an AI review replaces independent review or the maintainer's merge decision.
+        Respect contributor-reserved work and existing release and CI safeguards.
+    - path: "src/**"
+      instructions: |
+        Preserve the public API and Azure Functions Python v2 integration, including the minimum Python version from pyproject.toml.
+        Check OpenAPI schema correctness, references, validation, routing and HTTP semantics.
+        Flag backward-incompatible behavior, unsafe input processing, accidental sensitive data exposure, and unsupported runtime assumptions.
+        Prefer existing extension points and ensure user-facing behavior and examples remain consistent.
+    - path: "tests/**"
+      instructions: |
+        Check meaningful public behavior, failure paths and regressions; preserve the 95% coverage floor.
+        Prefer extending existing tests or fixtures rather than duplicating coverage or testing implementation details.
+        Do not require additional test cases without identifying the distinct contract or failure they protect.
+    - path: ".github/workflows/**"
+      instructions: |
+        Review permissions, untrusted PR inputs, secret exposure, required checks and release integrity.
+        Preserve the existing CI, Azure integration and independent scrutiny requirements.
+    - path: "docs/**"
+      instructions: |
+        Verify examples against supported Python versions, Azure Functions v2 and the public API.
+        Do not block changes on community-maintained translation drift.
+chat:
+  auto_reply: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CONTRIBUTING.md"
+  learnings:
+    scope: local
