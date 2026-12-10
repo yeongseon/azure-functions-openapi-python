@@ -753,24 +753,12 @@ running code.
 
 ## Swagger UI route
 
-```python
-@app.route(route="docs", methods=["GET"])
-def docs(req: func.HttpRequest) -> func.HttpResponse:
-    return render_swagger_ui(
-        title="Orders API Docs",
-        openapi_url="/api/openapi.json",
-        enable_client_logging=False,
-    )
-```
+The [end-to-end baseline](#end-to-end-baseline) shows a manual Swagger UI route.
+For the renderer's options and examples, use
+[Swagger UI customization](configuration.md#swagger-ui-customization), including
+[caller-hosted assets](configuration.md#documentation-without-public-cdn-access).
 
 ![Swagger UI showing multiple API operations grouped by tags](assets/partner_import_bridge_swagger_ui.png)
-
-If your deployment needs stricter or custom CSP:
-
-```python
-custom_csp = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
-return render_swagger_ui(custom_csp=custom_csp)
-```
 
 ## Common pitfalls
 

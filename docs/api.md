@@ -218,118 +218,29 @@ def ping(req: func.HttpRequest) -> func.HttpResponse:
 
 ### With Pydantic request and response
 
-```python
-class CreateItemRequest(BaseModel):
-    name: str
-
-
-class ItemResponse(BaseModel):
-    id: int
-    name: str
-
-
-@openapi(
-    summary="Create item",
-    method="post",
-    route="/api/items",
-    requests=CreateItemRequest,
-    responses={
-        201: {
-            "description": "Created",
-            "content": {"application/json": {"schema": ItemResponse}},
-        },
-    },
-)
-@app.route(route="items", methods=["POST"])
-def create_item(req: func.HttpRequest) -> func.HttpResponse: ...
-```
-
-!!! note
-    Here the `201` entry carries the model schema in `content.schema` while also
-    setting the status description, so a single unified `responses=` map puts a
-    model schema on a non-`200` success status. The request side uses the
-    `requests=` parameter.
+See [Pydantic schema examples](usage.md#style-a-pydantic-models) for
+`requests=Model`, `responses=Model` and response shorthand. For a model on a
+non-`200` status with an explicit description, use the Response Object form in
+[unified-parameter migration guide](migration/unified-params.md).
 
 ### With raw schema dictionaries
 
-```python
-@openapi(
-    summary="Raw schema example",
-    method="post",
-    requests={
-        "type": "object",
-        "properties": {"value": {"type": "string"}},
-        "required": ["value"],
-    },
-    responses={
-        200: {
-            "description": "OK",
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {"accepted": {"type": "boolean"}},
-                    }
-                }
-            },
-        }
-    },
-)
-@app.route(route="raw", methods=["POST"])
-def raw(req: func.HttpRequest) -> func.HttpResponse: ...
-```
+See [Raw schema dictionaries](usage.md#style-b-raw-schema-dictionaries) for the
+request-schema and status-keyed response forms. These are documentation inputs,
+not runtime validators; see [Validation and safety rules](configuration.md#validation-and-safety-rules).
 
 ### Querystring parameter (OpenAPI 3.2)
 
-OpenAPI 3.2 adds a `querystring` parameter location that describes the entire
-query string with a single schema. Pass a Pydantic model or raw JSON Schema via
-`querystring=`; it is emitted only when generating a `3.2.0` document.
-
-```python
-class SearchQuery(BaseModel):
-    q: str
-    limit: int = 10
-
-
-@openapi(
-    summary="Search",
-    method="get",
-    querystring=SearchQuery,
-    # querystring_media_type defaults to "application/x-www-form-urlencoded"
-)
-@app.route(route="search", methods=["GET"])
-def search(req: func.HttpRequest) -> func.HttpResponse: ...
-```
-
-!!! note
-    `querystring` requires `openapi_version="3.2.0"` (raises
-    `OpenAPISpecConfigError` under 3.0/3.1). At most one querystring parameter is
-    allowed per operation, and it cannot coexist with any `in: query` parameter.
-    See [Configuration](configuration.md#querystring-parameters-32-only) for
-    details.
-
+Use `querystring=` to describe the entire query string with one schema. The
+[querystring configuration reference](configuration.md#querystring-parameters-32-only)
+owns the example, media-type default, version requirements and coexistence rules.
 
 ### Expose OpenAPI + Swagger routes
 
-```python
-@app.route(route="openapi.json", methods=["GET"])
-def openapi_json(req: func.HttpRequest) -> func.HttpResponse:
-    return func.HttpResponse(
-        get_openapi_json(title="My API", version="1.0.0", app=app), mimetype="application/json"
-    )
-
-
-@app.route(route="openapi.yaml", methods=["GET"])
-def openapi_yaml(req: func.HttpRequest) -> func.HttpResponse:
-    return func.HttpResponse(
-        get_openapi_yaml(title="My API", version="1.0.0", app=app), mimetype="application/yaml"
-    )
-
-
-@app.route(route="docs", methods=["GET"])
-def docs(req: func.HttpRequest) -> func.HttpResponse:
-    return render_swagger_ui(title="My API Docs", openapi_url="/api/openapi.json")
-```
+Start with [`register_openapi_routes`](#documentation-route-registration).
+For explicit JSON, YAML and Swagger UI handlers, use the complete
+[manual baseline](usage.md#end-to-end-baseline). Rendering options are maintained
+in [Swagger UI customization](configuration.md#swagger-ui-customization).
 
 ## mkdocstrings reference
 
