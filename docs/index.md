@@ -1,3 +1,7 @@
+---
+description: "Generate OpenAPI documents and Swagger UI for native Azure Functions Python v2 HTTP handlers with the @openapi decorator, without replacing func.FunctionApp routing."
+---
+
 # Azure Functions OpenAPI
 
 **Make native Azure Functions HTTP APIs discoverable.** Describe handlers with

@@ -1,3 +1,7 @@
+---
+description: "Diagnose common azure-functions-openapi problems in local development and CI: missing routes, empty specs and Swagger UI errors."
+---
+
 # Troubleshooting
 
 Use this guide to diagnose common `azure-functions-openapi` issues in local development and CI.
