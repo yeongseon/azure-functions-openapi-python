@@ -3,8 +3,9 @@ VENV_DIR := .venv
 # installs into: `make install PYTHON=python3.12`. Hatch still provisions its own default
 # environment (Python 3.11, see [tool.hatch.envs.default] in pyproject.toml).
 PYTHON ?= python3
-PIP := $(VENV_DIR)/bin/pip
+UV ?= uv
 HATCH := $(VENV_DIR)/bin/hatch
+REQUIRE_UV := command -v "$(UV)" >/dev/null || { echo "uv is required; install it from https://docs.astral.sh/uv/getting-started/installation/" >&2; exit 1; }
 SPEC_PREVIEW_PNG := docs/assets/webhook_receiver_openapi_spec_preview.png
 PLAYWRIGHT_VERSION := 1.54.1
 PLAYWRIGHT_BROWSERS_PATH := $(CURDIR)/.cache/ms-playwright
@@ -17,13 +18,14 @@ SWAGGER_PREVIEW_PORT := 8123
 SPEC_PREVIEW_PORT := 8124
 EXAMPLES_PREVIEW_PORT := 8130
 
-# Idempotent: the virtual environment is created only while it is missing, Hatch is installed only
-# while it is not an executable regular file (`-x` alone also accepts a directory), and pip is
-# never upgraded.
+# Idempotent: the virtual environment is created only while it is missing and Hatch is installed
+# only while it is not an executable regular file (`-x` alone also accepts a directory); uv is
+# needed, and checked, only when one of those two steps has to run. `uv venv` never downloads an
+# interpreter: $(PYTHON) must already exist.
 .PHONY: bootstrap
 bootstrap:
-	@test -d "$(VENV_DIR)" || { echo "Creating virtual environment..."; $(PYTHON) -m venv "$(VENV_DIR)"; }
-	@{ [ -f "$(HATCH)" ] && [ -x "$(HATCH)" ]; } || { echo "Installing Hatch..."; "$(PIP)" install --disable-pip-version-check --quiet hatch; }
+	@test -d "$(VENV_DIR)" || { $(REQUIRE_UV); echo "Creating virtual environment..."; "$(UV)" venv --no-python-downloads --python "$(PYTHON)" "$(VENV_DIR)"; }
+	@{ [ -f "$(HATCH)" ] && [ -x "$(HATCH)" ]; } || { $(REQUIRE_UV); echo "Installing Hatch..."; "$(UV)" pip install --quiet --python "$(VENV_DIR)/bin/python" hatch; }
 
 .PHONY: ensure-hatch
 ensure-hatch: bootstrap
@@ -42,7 +44,8 @@ install: ensure-hatch
 .PHONY: install-ci
 install-ci:
 	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11) and "install-ci needs Python 3.11 or newer, got " + sys.version.split()[0])'
-	@$(PYTHON) -m pip install -e ".[dev]"
+	@$(REQUIRE_UV)
+	@"$(UV)" pip install --system --python "$(PYTHON)" -e ".[dev]"
 
 .PHONY: shell
 shell: ensure-hatch
