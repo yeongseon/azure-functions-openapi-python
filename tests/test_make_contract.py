@@ -63,7 +63,9 @@ def plan(*arguments: str) -> str:
 
 def installs_hatch(call: str) -> bool:
     words = call.split()
-    return words[:2] == ["pip", "install"] and words[-1] == "hatch" and "--upgrade" not in words
+    return (
+        words[:3] == ["uv", "pip", "install"] and words[-1] == "hatch" and "--upgrade" not in words
+    )
 
 
 @dataclass(frozen=True)
@@ -91,11 +93,17 @@ class Sandbox:
         path.chmod(0o755)
         return path
 
-    def pip(self, directory: Path) -> None:
-        """Add a ``pip`` whose ``install ... hatch`` puts a logging ``hatch`` beside it."""
+    def uv(self) -> None:
+        """Add a ``uv`` whose ``venv`` creates the environment and ``pip install ... hatch`` puts a
+        logging ``hatch`` into it."""
         template = self.tool("hatch", self.root / "templates")  # `cp` keeps its executable bit
-        install = f'for last; do :; done\n[ "$last" = hatch ] && cp {template} "${{0%/*}}/hatch"\n'
-        self.tool("pip", directory, install)
+        bin_dir = shlex.quote(str(self.venv / "bin"))
+        body = (
+            "for last; do :; done\n"
+            f'[ "$1" = venv ] && mkdir -p {bin_dir}\n'
+            f'[ "$1 $2" = "pip install" ] && [ "$last" = hatch ] && cp {template} {bin_dir}/hatch\n'
+        )
+        self.tool("uv", body=body)
 
     def interpreter(self, name: str, version: tuple[int, int] = (3, 12)) -> Path:
         """Add a Python stub that reports ``version`` to the probes the Makefile runs."""
@@ -123,7 +131,8 @@ class Sandbox:
 def sandbox(tmp_path: Path) -> Sandbox:
     shutil.copy(ROOT / "Makefile", tmp_path / "Makefile")
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "cp").symlink_to(shutil.which("cp") or "cp")  # the one real program
+    for real in ("cp", "mkdir"):  # the only real programs, used by the stubs
+        (tmp_path / "bin" / real).symlink_to(shutil.which(real) or real)
     return Sandbox(tmp_path)
 
 
@@ -147,20 +156,36 @@ def test_makefile_never_upgrades_pip() -> None:
 
 
 def test_bootstrap_installs_hatch_once_and_only_while_it_is_missing(sandbox: Sandbox) -> None:
-    sandbox.pip(sandbox.venv / "bin")
+    sandbox.uv()
 
     for _ in range(2):
         assert sandbox.make("bootstrap").returncode == 0
 
-    (call,) = sandbox.calls  # the second run finds the Hatch the first run installed
-    assert installs_hatch(call)
+    create, install = sandbox.calls  # the second run finds the Hatch the first run installed
+    assert create.startswith("uv venv ") and str(sandbox.venv) in create
+    assert installs_hatch(install)
+
+
+def test_bootstrap_without_uv_fails_clearly_before_creating_anything(sandbox: Sandbox) -> None:
+    result = sandbox.make("bootstrap")
+
+    assert result.returncode != 0
+    assert "uv is required" in result.stderr
+    assert not sandbox.venv.exists()
+
+
+def test_bootstrap_needs_no_uv_once_the_environment_and_hatch_exist(sandbox: Sandbox) -> None:
+    sandbox.doctor_tools(missing={"python", "func", "azurite"})  # a Hatch, but no uv
+
+    assert sandbox.make("bootstrap").returncode == 0
 
 
 @pytest.mark.parametrize("kind", ["directory", "non-executable file"])
 def test_only_an_executable_regular_file_counts_as_hatch(sandbox: Sandbox, kind: str) -> None:
     sandbox.doctor_tools(missing={"hatch"})
-    sandbox.pip(sandbox.venv / "bin")
+    sandbox.uv()
     hatch = sandbox.venv / "bin" / "hatch"
+    hatch.parent.mkdir(parents=True)
     if kind == "directory":
         hatch.mkdir()
     else:
@@ -172,26 +197,37 @@ def test_only_an_executable_regular_file_counts_as_hatch(sandbox: Sandbox, kind:
     assert doctor.returncode != 0
     assert f"MISSING  {hatch} (required" in doctor.stdout
     assert bootstrap.returncode == 0, bootstrap.stderr
-    (call,) = (call for call in sandbox.calls if call.startswith("pip "))
+    (call,) = (call for call in sandbox.calls if call.startswith("uv pip "))
     assert installs_hatch(call)
 
 
 def test_the_selected_interpreter_creates_the_virtual_environment() -> None:
-    assert "python3 -m venv" in plan("bootstrap")
-    assert "sentinel -m venv" in plan("bootstrap", "PYTHON=sentinel")
+    for python, arguments in (("python3", ()), ("sentinel", ("PYTHON=sentinel",))):
+        venv = re.search(r"\buv\"? venv\b.*", plan("bootstrap", "VENV_DIR=nowhere", *arguments))
+        assert venv and f'--python "{python}"' in venv.group()
 
 
 @pytest.mark.parametrize(("version", "installs"), [((3, 10), False), ((3, 11), True)])
 def test_install_ci_installs_into_the_selected_interpreter_from_python_311(
     sandbox: Sandbox, version: tuple[int, int], installs: bool
 ) -> None:
-    python = sandbox.interpreter("sentinel", version)  # no Hatch and no pip on PATH
+    sandbox.uv()
+    python = sandbox.interpreter("sentinel", version)  # no Hatch on PATH
 
     result = sandbox.make("install-ci", f"PYTHON={python}")
 
     assert any(call.startswith("sentinel -c ") for call in sandbox.calls)  # the version guard ran
     assert (result.returncode == 0) is installs
-    assert ("sentinel -m pip install -e .[dev]" in sandbox.calls) is installs
+    assert (f"uv pip install --system --python {python} -e .[dev]" in sandbox.calls) is installs
+
+
+def test_install_ci_without_uv_fails_clearly(sandbox: Sandbox) -> None:
+    python = sandbox.interpreter("sentinel")
+
+    result = sandbox.make("install-ci", f"PYTHON={python}")
+
+    assert result.returncode != 0
+    assert "uv is required" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -270,7 +306,7 @@ def test_doctor_rejects_a_python_older_than_311(sandbox: Sandbox) -> None:
 
 
 def test_doctor_neither_installs_nor_writes(sandbox: Sandbox) -> None:
-    sandbox.pip(sandbox.venv / "bin")  # a stub pip and no Hatch: bootstrap would install here
+    sandbox.uv()  # a stub uv and no Hatch: bootstrap would install here
     before = sorted(sandbox.root.rglob("*"))
 
     result = sandbox.make("doctor")
