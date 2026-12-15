@@ -12,7 +12,7 @@ on:
 jobs:
   stale-issues:
     runs-on: ubuntu-latest
-    if: github.repository == 'yeongseon/azure-functions-openapi-python'
+    if: github.repository == 'yeongseon/azure-functions-openapi-python' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
 
     steps:
       - name: "Stale issues and PRs"
@@ -37,7 +37,7 @@ jobs:
 
   stale-branches:
     runs-on: ubuntu-latest
-    if: github.repository == 'yeongseon/azure-functions-openapi-python'
+    if: github.repository == 'yeongseon/azure-functions-openapi-python' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
 
     steps:
       - name: "Checkout code"

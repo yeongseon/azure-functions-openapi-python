@@ -76,7 +76,6 @@ from azure_functions_openapi._spec_request_body import build_request_body
 from azure_functions_openapi._spec_responses import (
     build_responses,
     ensure_default_response,
-    resolve_media_schema,
 )
 from azure_functions_openapi._spec_security import (
     _AZURE_FUNCTION_KEY_SCHEME as _AZURE_FUNCTION_KEY_SCHEME,
@@ -122,25 +121,6 @@ def get_openapi_registry() -> dict[str, dict[str, Any]]:
     an explicit :class:`~azure_functions_openapi.registry.OpenAPIRegistry` instead.
     """
     return _default_registry.snapshot()
-
-
-def _resolve_media_schema(
-    raw_schema: Any,
-    components: dict[str, Any],
-    hoist_flat_schemas: bool,
-) -> Any:
-    return resolve_media_schema(
-        raw_schema,
-        BuildContext(
-            components,
-            GenerationEvents(),
-            OPENAPI_VERSION_3_1,
-            False,
-            hoist_flat_schemas,
-            model_to_schema,
-            2,
-        ),
-    )
 
 
 def generate_openapi_spec(
