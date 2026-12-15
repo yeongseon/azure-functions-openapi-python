@@ -87,6 +87,19 @@ This creates the repository's `.venv` when needed, installs Hatch, creates the
 Hatch environment, and installs the development dependencies. No Azure account
 or deployed Function App is required for the standard local checks.
 
+[uv](https://docs.astral.sh/uv/getting-started/installation/) must be on your
+`PATH` for the first `make install` (and for `make bootstrap` and `make install-ci`):
+the Makefile uses it to create `.venv`, install Hatch and install the development
+extra. Hatch keeps managing the environment, scripts and builds, and uses uv to
+install into its own environments (`installer = "uv"`).
+
+The Makefile needs POSIX `make` and a POSIX shell, so use Linux, macOS or WSL 2
+(clone inside the Linux filesystem). Native PowerShell normally has no `make`;
+install uv and Hatch yourself and run the Hatch scripts the Makefile wraps, for
+example `hatch run test` and `hatch run lint` (see
+[Development Guide](docs/development.md#windows-native-powershell)). That route
+has not been exercised on Windows for this repository.
+
 Run the same checks used by the project locally:
 
 ```bash

@@ -8,8 +8,9 @@ This guide covers how to set up a local development environment, run tests, and 
 
 - **Python 3.11+** installed on your system
 - **Git** for version control
-- **Hatch** as the build and environment manager (installed via `pip install hatch`)
-- **Make** for running the provided Makefile targets
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)** on your `PATH`. `make bootstrap` (run by `make install`) uses it to create `.venv` and install Hatch, and `make install-ci` uses it to install the development extra
+- **Hatch** as the build and environment manager; `make bootstrap` installs it into `.venv`, or install it yourself (it brings its own uv for its environments)
+- **Make** (POSIX `make` and shell) for running the provided Makefile targets
 
 ---
 
@@ -64,6 +65,26 @@ azure-functions-openapi/
     ```bash
     make precommit-install
     ```
+
+### Windows (native PowerShell)
+
+The Makefile needs POSIX `make` and a POSIX shell, which native PowerShell does not provide. Use
+WSL 2 with the repository inside the Linux filesystem and the steps above unchanged (recommended).
+
+Without WSL, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run the
+Hatch scripts directly:
+
+```powershell
+uv tool install hatch
+hatch env create
+hatch run style
+hatch run test
+```
+
+Hatch scripts that call `make` (`hatch run typecheck` and `hatch run lint` run
+`make security-types`) and the other `make`-only targets, such as `make integration` and
+`make wheel-smoke`, still need WSL 2. This native PowerShell sequence has not been run for this
+repository.
 
 ---
 
@@ -165,12 +186,17 @@ Use these as the **golden commands** for local validation and CI parity. Prefer 
 Coverage is enforced at **95%** (`fail_under = 95` in `pyproject.toml`); a drop
 below that fails the build.
 
-`make install` creates `.venv` only while it is missing and installs Hatch only while `.venv/bin/hatch`
-is missing or not an executable file; no target upgrades pip. `PYTHON` selects the interpreter that
-creates `.venv` (default `python3`, for example `make install PYTHON=python3.12`); Hatch still
-provisions its own default environment on Python 3.11. `make install-ci PYTHON=<interpreter>` installs
-`.[dev]` into exactly that interpreter, which must be Python 3.11 or newer, and never goes through
-Hatch, so a CI matrix cell keeps its own Python.
+`make install` creates `.venv` (with `uv venv`) only while it is missing and installs Hatch (with
+`uv pip install`) only while `.venv/bin/hatch` is missing or not an executable file; it fails with a
+message when uv is needed but not on `PATH`, and no target upgrades pip or Hatch. `PYTHON` selects the
+interpreter that creates `.venv` (default `python3`, for example `make install PYTHON=python3.12`);
+it must already be installed, because uv is told not to download interpreters. Hatch still provisions
+its own default environment on Python 3.11, separate from `.venv`. `make install-ci PYTHON=<interpreter>`
+installs `.[dev]` with uv into exactly that interpreter, which must be Python 3.11 or newer, and never
+goes through Hatch, so a CI matrix cell keeps its own Python.
+
+Hatch itself is unchanged: `installer = "uv"` on the default environment only changes how Hatch
+installs dependencies into its environments, and Hatchling stays the build backend.
 
 `make doctor` checks this repository's prerequisites and installs or writes nothing. A Python 3.11 or
 newer on `PATH` and `.venv/bin/hatch` (created by `make install`) are required: each prints `ok` or
