@@ -71,14 +71,16 @@ azure-functions-openapi/
 The Makefile needs POSIX `make` and a POSIX shell, which native PowerShell does not provide. Use
 WSL 2 with the repository inside the Linux filesystem and the steps above unchanged (recommended).
 
-Without WSL, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run the
-Hatch scripts directly:
+Without WSL, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.11.
+From the repository root, create the same local bootstrap environment used by the other DX Toolkit
+repositories, then run Hatch scripts directly:
 
 ```powershell
-uv tool install hatch
-hatch env create
-hatch run style
-hatch run test
+uv venv --no-python-downloads --python 3.11 .venv
+uv pip install --python .venv\Scripts\python.exe hatch
+.venv\Scripts\hatch.exe env create
+.venv\Scripts\hatch.exe run style
+.venv\Scripts\hatch.exe run test
 ```
 
 Hatch scripts that call `make` (`hatch run typecheck` and `hatch run lint` run
