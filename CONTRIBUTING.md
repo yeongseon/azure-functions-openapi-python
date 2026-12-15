@@ -95,9 +95,10 @@ install into its own environments (`installer = "uv"`).
 
 The Makefile needs POSIX `make` and a POSIX shell, so use Linux, macOS or WSL 2
 (clone inside the Linux filesystem). Native PowerShell normally has no `make`;
-install uv and Hatch yourself and run the Hatch scripts the Makefile wraps, for
-example `hatch run test` and `hatch run lint` (see
-[Development Guide](docs/development.md#windows-native-powershell)). That route
+use the repository-local `.venv` and Hatch executable to run the scripts directly,
+for example `.venv\Scripts\hatch.exe run test` and `.venv\Scripts\hatch.exe run style`
+(see [Development Guide](docs/development.md#windows-native-powershell)). The full
+lint/typecheck and Makefile-dependent targets still need WSL 2. That route
 has not been exercised on Windows for this repository.
 
 Run the same checks used by the project locally:
