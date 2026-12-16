@@ -2,7 +2,7 @@
 
 This page records how each published version of **azure-functions-openapi** maps to a Git tag, a
 GitHub Release and a PyPI distribution, and lists the historical cases where those records do not
-line up. The data was reconciled against Git, PyPI and GitHub on 2026-11-10. For how new versions
+line up. The data was reconciled against Git, PyPI and GitHub on 2026-12-16. For how new versions
 are released, see [Release Process](release_process.md).
 
 ---
@@ -24,13 +24,13 @@ A GitHub Release is never evidence of publication. Check the
 
 | Evidence set | Count |
 |---|---:|
-| Git tags | 45 |
-| PyPI versions (`0.4.0` to `0.31.0`) | 42 |
-| GitHub Releases | 42 |
+| Git tags | 47 |
+| PyPI versions (`0.4.0` to `0.32.1`) | 43 |
+| GitHub Releases | 44 |
 
 | Category | Versions |
 |---|---|
-| Published, with a matching tag and GitHub Release | 34 versions: `0.7.0`, `0.8.0`, `0.10.0`, `0.10.1`, `0.12.0`, and every release from `0.14.0` to `0.31.0` except `0.17.2` |
+| Published, with a matching tag and GitHub Release | 35 versions: `0.7.0`, `0.8.0`, `0.10.0`, `0.10.1`, `0.12.0`, and every release from `0.14.0` to `0.32.1` except `0.17.2` and `0.32.0` |
 | Published, tag exists, GitHub Release added afterwards | `0.4.0`, `0.5.0`, `0.5.1`, `0.6.0`, `0.6.1`, `0.12.1`, `0.13.1` |
 | Published, no tag, no GitHub Release | `0.11.0` |
 | Tag only: no PyPI distribution, no GitHub Release | `v0.2.0`, `v0.3.0`, `v0.4.1` |
@@ -123,7 +123,7 @@ notice is a protected statement in `.github/release-notes.json`, so re-rendering
 - Release Please tagged `v0.32.0` (commit `304ef14`) and created its GitHub Release, still marked
   as a prerelease, on 2026-11-30 10:47 UTC. The tag started
   [`Publish to PyPI`](https://github.com/yeongseon/azure-functions-openapi-python/actions/runs/46403227693).
-- Every tier passed except `Azure release certification / Deploy & Test`, so `Publish to PyPI`
+- Every pre-publish verification tier passed except Azure release certification (`Azure release certification / Deploy & Test`), so `Publish to PyPI`
   was skipped. PyPI has no `0.32.0`.
 - The next release, `v0.32.1` (commit `ed0d12e`, a descendant of `v0.32.0`), passed the same gate
   and was uploaded to PyPI on 2026-12-01 13:21 UTC, so `0.32.1` contains every change of `0.32.0`.
