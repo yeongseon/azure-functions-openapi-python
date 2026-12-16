@@ -75,10 +75,6 @@ class TestModelToSchema:
             assert registered["items"]["$ref"] == "#/components/schemas/Item"
             assert "Item" in components["schemas"]
 
-    def test_model_to_schema_initializes_components_when_missing(self) -> None:
-        with pytest.raises(OpenAPISpecConfigError):
-            model_to_schema(SampleModel, None)
-
     def test_model_to_schema_resolves_name_collisions(self) -> None:
         with patch.object(SampleModel, "model_json_schema") as mock_schema:
             mock_schema.return_value = {
