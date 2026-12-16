@@ -35,6 +35,7 @@ A GitHub Release is never evidence of publication. Check the
 | Published, no tag, no GitHub Release | `0.11.0` |
 | Tag only: no PyPI distribution, no GitHub Release | `v0.2.0`, `v0.3.0`, `v0.4.1` |
 | Invalid tag with a GitHub Release, never published | `v0.17.2` |
+| Unpublished release candidate: tag and GitHub Release, never on PyPI | `0.32.0` |
 
 For every published version that has a tag, the package files on PyPI are byte-identical to the
 tagged commit (see [How this was verified](#how-this-was-verified)).
@@ -112,6 +113,23 @@ provenance, and pushing a `v*` tag starts the publish workflow. The PyPI files a
 GitHub Release body now begins with a notice that it is not a usable release, and the standard
 note layout is prevented from presenting the two side-branch commits as release changes. The
 notice is a protected statement in `.github/release-notes.json`, so re-rendering cannot drop it.
+
+---
+
+## v0.32.0: unpublished release candidate
+
+**Facts**
+
+- Release Please tagged `v0.32.0` (commit `304ef14`) and created its GitHub Release, still marked
+  as a prerelease, on 2026-11-30 10:47 UTC. The tag started
+  [`Publish to PyPI`](https://github.com/yeongseon/azure-functions-openapi-python/actions/runs/46403227693).
+- Every tier passed except `Azure release certification / Deploy & Test`, so `Publish to PyPI`
+  was skipped. PyPI has no `0.32.0`.
+- The next release, `v0.32.1` (commit `ed0d12e`, a descendant of `v0.32.0`), passed the same gate
+  and was uploaded to PyPI on 2026-12-01 13:21 UTC, so `0.32.1` contains every change of `0.32.0`.
+
+**Decision:** the tag and the GitHub Release are kept unchanged as an audit record; no `0.32.0`
+package is created. Users install `0.32.1` or later.
 
 ---
 

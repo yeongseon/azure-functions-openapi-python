@@ -39,6 +39,11 @@
       ],
       "reason": "Invalid tag on a side-branch commit that declares 0.15.1; the publish run failed and the version was never on PyPI. Tag and Release are kept as an audit record.",
       "ref": "docs/release_history.md#v0172-invalid-tag-never-published"
+    },
+    "0.32.0": {
+      "codes": ["RELEASE_WITHOUT_PYPI"],
+      "reason": "Azure release certification failed before publish, so the version was never uploaded. 0.32.1 was published from the next commit on main and contains every change of 0.32.0.",
+      "ref": "docs/release_history.md#v0320-unpublished-release-candidate"
     }
   }
 }
