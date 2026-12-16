@@ -154,7 +154,8 @@ def test_openapi_spec_includes_notification_paths() -> None:
     assert "/api/notifications/email" in payload["paths"]
 
     responses = payload["paths"]["/api/notifications/email"]["post"]["responses"]
-    assert set(responses) == {"202", "422"}
+    # Newer azure-functions-validation releases also publish a "400" (malformed JSON).
+    assert set(responses) - {"400"} == {"202", "422"}
     assert "200" not in responses
 
 
@@ -166,7 +167,7 @@ def test_app_scoped_generation_does_not_conflict_with_validation() -> None:
     spec = generate_openapi_spec(app=fa.app)
 
     responses = spec["paths"]["/api/notifications/email"]["post"]["responses"]
-    assert set(responses) == {"202", "422"}
+    assert set(responses) - {"400"} == {"202", "422"}
     assert "content" in responses["422"]
     status_params = spec["paths"]["/api/notifications/status"]["get"]["parameters"]
     assert [p["name"] for p in status_params] == ["notification_id"]

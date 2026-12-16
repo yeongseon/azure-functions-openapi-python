@@ -153,7 +153,7 @@ Expected behavior:
 
 - request fails validation
 - response status `422` with `{"detail": [{"loc": ..., "msg": ..., "type": ...}], "error_format_version": 1}`
-- a body that is not valid JSON returns `400` with the same shape (Validation does not publish a `400` response, so it is not in the spec)
+- a body that is not valid JSON returns `400` with the same shape (newer Validation releases publish this `400` response for body operations, so it appears in the spec; older releases do not)
 
 ### 3) Get notification status
 
@@ -190,7 +190,7 @@ You should see:
 - two operations under `notifications` tag
 - `EmailNotificationRequest` and `NotificationAcceptedResponse` schemas
 - query parameter `notification_id` on the status endpoint (from `NotificationStatusQuery`, via Validation)
-- `422` responses on both operations, discovered from `@validate_http`
+- `422` responses on both operations, discovered from `@validate_http` (plus a `400` for malformed JSON on the body operation with newer Validation releases)
 
 ## Open Swagger UI
 
