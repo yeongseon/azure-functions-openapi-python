@@ -6,6 +6,7 @@ Run with UPDATE_SNAPSHOTS=1 pytest tests/test_snapshots.py to regenerate.
 
 from __future__ import annotations
 
+import copy
 import importlib
 import json
 import os
@@ -86,6 +87,35 @@ def _assert_snapshot(spec: dict[str, Any], snapshot_name: str) -> None:
         )
 
 
+_ERROR_FORMAT_VERSION_SCHEMAS = (
+    {"type": "integer", "enum": [1]},  # OpenAPI 3.0
+    {"type": "integer", "const": 1},  # OpenAPI 3.1
+)
+
+
+def _without_validation_envelope_additions(spec: dict[str, Any]) -> dict[str, Any]:
+    """Return *spec* in the shape published by azure-functions-validation 0.18.0.
+
+    Validation 0.18.1 additively documents ``error_format_version`` in the 422 envelope
+    and the same envelope under ``400`` (malformed JSON). Both are checked here and then
+    dropped, so the golden file matches every supported Validation release while a wrong
+    422/400 envelope still fails.
+    """
+    normalized = copy.deepcopy(spec)
+    for path_item in normalized["paths"].values():
+        for operation in path_item.values():
+            responses = operation["responses"]
+            envelope = responses.get("422")
+            if envelope is None:
+                continue
+            malformed_json = responses.pop("400", None)
+            assert malformed_json in (None, envelope)
+            properties = envelope["content"]["application/json"]["schema"]["properties"]
+            version = properties.pop("error_format_version", None)
+            assert version is None or version in _ERROR_FORMAT_VERSION_SCHEMAS
+    return normalized
+
+
 class TestWebhookReceiverSnapshot:
     """Snapshot tests for the webhook_receiver example spec."""
 
@@ -141,7 +171,9 @@ class TestNotificationRequestSnapshot:
         """notification_request OpenAPI 3.0 spec matches golden file."""
         _reload_example("examples.notification_request.function_app")
         spec = generate_openapi_spec("Notification API", "1.0.0", openapi_version="3.0.0")
-        _assert_snapshot(spec, "notification_request_openapi.json")
+        _assert_snapshot(
+            _without_validation_envelope_additions(spec), "notification_request_openapi.json"
+        )
 
     def test_paths_are_deterministically_ordered(self) -> None:
         """Paths must be in sorted order."""
@@ -190,7 +222,9 @@ class TestNotificationRequestSnapshot31:
         """notification_request OpenAPI 3.1 spec matches golden file."""
         _reload_example("examples.notification_request.function_app")
         spec = generate_openapi_spec("Notification API", "1.0.0", openapi_version="3.1.0")
-        _assert_snapshot(spec, "notification_request_openapi_31.json")
+        _assert_snapshot(
+            _without_validation_envelope_additions(spec), "notification_request_openapi_31.json"
+        )
 
     def test_openapi_version_field_is_3_1(self) -> None:
         """Emitted 'openapi' field must be '3.1.0'."""
