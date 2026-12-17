@@ -2,7 +2,7 @@
 
 This page records how each published version of **azure-functions-openapi** maps to a Git tag, a
 GitHub Release and a PyPI distribution, and lists the historical cases where those records do not
-line up. The data was reconciled against Git, PyPI and GitHub on 2026-11-10. For how new versions
+line up. The data was reconciled against Git, PyPI and GitHub on 2026-12-17. For how new versions
 are released, see [Release Process](release_process.md).
 
 ---
@@ -24,17 +24,18 @@ A GitHub Release is never evidence of publication. Check the
 
 | Evidence set | Count |
 |---|---:|
-| Git tags | 45 |
-| PyPI versions (`0.4.0` to `0.31.0`) | 42 |
-| GitHub Releases | 42 |
+| Git tags | 47 |
+| PyPI versions (`0.4.0` to `0.32.1`) | 43 |
+| GitHub Releases | 44 |
 
 | Category | Versions |
 |---|---|
-| Published, with a matching tag and GitHub Release | 34 versions: `0.7.0`, `0.8.0`, `0.10.0`, `0.10.1`, `0.12.0`, and every release from `0.14.0` to `0.31.0` except `0.17.2` |
+| Published, with a matching tag and GitHub Release | 35 versions: `0.7.0`, `0.8.0`, `0.10.0`, `0.10.1`, `0.12.0`, and every release from `0.14.0` to `0.32.1` except `0.17.2` and `0.32.0` |
 | Published, tag exists, GitHub Release added afterwards | `0.4.0`, `0.5.0`, `0.5.1`, `0.6.0`, `0.6.1`, `0.12.1`, `0.13.1` |
 | Published, no tag, no GitHub Release | `0.11.0` |
 | Tag only: no PyPI distribution, no GitHub Release | `v0.2.0`, `v0.3.0`, `v0.4.1` |
 | Invalid tag with a GitHub Release, never published | `v0.17.2` |
+| Unpublished release candidate: tag and GitHub Release, never on PyPI; not yet an approved exception | `0.32.0` |
 
 For every published version that has a tag, the package files on PyPI are byte-identical to the
 tagged commit (see [How this was verified](#how-this-was-verified)).
@@ -115,6 +116,30 @@ notice is a protected statement in `.github/release-notes.json`, so re-rendering
 
 ---
 
+## v0.32.0: unpublished release candidate
+
+**Facts**
+
+- Release Please tagged `v0.32.0` (commit `304ef14`) and created its GitHub Release, still marked
+  as a prerelease, on 2026-11-30 10:47 UTC. The tag started
+  [`Publish to PyPI` run 46403227693](https://github.com/yeongseon/azure-functions-openapi-python/actions/runs/46403227693).
+- In that run the build, library tests, runtime dependency gates, cookbook dogfood smoke and
+  cookbook host-boot smoke succeeded. `Azure release certification / Deploy & Test` failed (exit
+  code 100, after an OpenPGP signature warning for the Microsoft apt repository), so
+  `Publish to PyPI` was skipped. PyPI has no `0.32.0`.
+- `v0.32.1` (commit `ed0d12e`, a descendant of `v0.32.0` and on the history of `main`) passed the
+  same gate and was uploaded to PyPI on 2026-12-01 13:21 UTC, so `0.32.1` contains every change of
+  `0.32.0`. Users install `0.32.1` or later.
+
+**Audit status.** `make release-audit` reports `0.32.0` as `RELEASE_WITHOUT_PYPI`, an
+**unapproved** discrepancy, and exits non-zero. This section records the evidence only. The case is
+not an approved exception until the maintainer approves one in `.github/release-audit.json`, so
+the weekly `Release history audit` keeps failing until then.
+
+**Unchanged:** the tag, the GitHub Release (it has no "not published" notice) and PyPI are not
+modified by this record.
+
+---
 ## GitHub Releases added for published versions
 
 These versions were already on PyPI and already had a tag, but no GitHub Release. The Release was
