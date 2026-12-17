@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.32.2](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.32.1...v0.32.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **notification-request:** match the 400 response Validation now documents ([#1045](https://github.com/yeongseon/azure-functions-openapi-python/issues/1045)) ([6092f77](https://github.com/yeongseon/azure-functions-openapi-python/commit/6092f77eb5ca0286c175853f07f4af2022bab029))
+
 ## [0.32.1](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.32.0...v0.32.1) (2026-12-01)
 
 
