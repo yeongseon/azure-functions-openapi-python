@@ -35,7 +35,7 @@ A GitHub Release is never evidence of publication. Check the
 | Published, no tag, no GitHub Release | `0.11.0` |
 | Tag only: no PyPI distribution, no GitHub Release | `v0.2.0`, `v0.3.0`, `v0.4.1` |
 | Invalid tag with a GitHub Release, never published | `v0.17.2` |
-| Unpublished release candidate: tag and GitHub Release, never on PyPI; not yet an approved exception | `0.32.0` |
+| Unpublished release candidate: tag and GitHub Release, never on PyPI; approved exception | `0.32.0` |
 
 For every published version that has a tag, the package files on PyPI are byte-identical to the
 tagged commit (see [How this was verified](#how-this-was-verified)).
@@ -131,10 +131,9 @@ notice is a protected statement in `.github/release-notes.json`, so re-rendering
   same gate and was uploaded to PyPI on 2026-12-01 13:21 UTC, so `0.32.1` contains every change of
   `0.32.0`. Users install `0.32.1` or later.
 
-**Audit status.** `make release-audit` reports `0.32.0` as `RELEASE_WITHOUT_PYPI`, an
-**unapproved** discrepancy, and exits non-zero. This section records the evidence only. The case is
-not an approved exception until the maintainer approves one in `.github/release-audit.json`, so
-the weekly `Release history audit` keeps failing until then.
+**Approved exception.** The maintainer decided on 2026-12-17 to approve `RELEASE_WITHOUT_PYPI` for
+the exact version `0.32.0` in `.github/release-audit.json`. The exception covers only that version,
+never a range or a future version.
 
 **Unchanged:** the tag, the GitHub Release (it has no "not published" notice) and PyPI are not
 modified by this record.
