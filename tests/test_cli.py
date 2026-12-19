@@ -113,16 +113,18 @@ class TestMain:
                 main()
             assert exc_info.value.code == 2  # argparse exits with code 2 for errors
 
-    def test_parse_args_unknown_command_path_returns_1(self) -> None:
+    def test_parse_args_unknown_command_path_returns_1(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         """Test explicit unknown command branch after parse_args."""
         args = mock.Mock(command="mystery")
 
         with mock.patch("argparse.ArgumentParser.parse_args", return_value=args):
-            with mock.patch("builtins.print") as mock_print:
-                result = main()
+            assert main() == 1
 
-        assert result == 1
-        mock_print.assert_called_with("Unknown command: mystery")
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == "Unknown command: mystery\n"
 
     def test_main_returns_1_when_handle_generate_raises(self) -> None:
         """Test main() error branch when generate handler raises."""
@@ -184,6 +186,9 @@ class TestHandleGenerate:
                 decorator_module._openapi_registry.update(previous_entries)
 
         content = output_path.read_text(encoding="utf-8") if destination == "file" else captured.out
+        if destination == "stdout":
+            assert content.endswith("\n")
+            assert not content.endswith("\n\n")
         parsed = json.loads(content) if output_format == "json" else yaml.safe_load(content)
 
         assert parsed["info"]["title"] == "Café API"
