@@ -119,14 +119,36 @@ def test_matching_or_absent_prefix_does_not_warn(
     assert error == ""
 
 
-def test_mismatch_ignores_environment(run_cli: RunCLI, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_explicit_prefix_honors_environment_override(
+    run_cli: RunCLI, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Given
-    monkeypatch.setenv(SETTING, "api")
+    monkeypatch.setenv(SETTING, "custom")
     # When
-    code, _, error = run_cli([], '{"extensions":{"http":{"routePrefix":"v1"}}}')
+    code, output, error = run_cli(
+        ["--route-prefix", "custom", "--fail-on-warnings"],
+        '{"extensions":{"http":{"routePrefix":"api"}}}',
+    )
     # Then
     assert code == 0
-    assert json.loads(error)["code"] == "route-prefix-mismatch"
+    assert set(json.loads(output)["paths"]) == {"/custom/widgets"}
+    assert error == ""
+
+
+def test_explicit_prefix_warns_against_environment_override(
+    run_cli: RunCLI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Given
+    monkeypatch.setenv(SETTING, "custom")
+    # When
+    code, _, error = run_cli(
+        ["--route-prefix", "api"], '{"extensions":{"http":{"routePrefix":"api"}}}'
+    )
+    # Then
+    assert code == 0
+    warning = json.loads(error)
+    assert warning["code"] == "route-prefix-mismatch"
+    assert "/custom" in warning["message"]
 
 
 def test_auto_honors_environment(run_cli: RunCLI, monkeypatch: pytest.MonkeyPatch) -> None:

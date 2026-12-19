@@ -7,8 +7,10 @@ import warnings
 
 from azure_functions_openapi.routes import DEFAULT_ROUTE_PREFIX, normalize_route_prefix
 
+ROUTE_PREFIX_ENV_VAR = "AzureFunctionsJobHost__extensions__http__routePrefix"
 
-def _read_route_prefix(path: Path) -> tuple[str | None, str | None]:
+
+def read_route_prefix(path: Path) -> tuple[str | None, str | None]:
     try:
         document = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -25,13 +27,15 @@ def _read_route_prefix(path: Path) -> tuple[str | None, str | None]:
             return None, None
 
 
+_read_route_prefix = read_route_prefix
+
+
 def resolve_route_prefix(host_json: str | os.PathLike[str] | None = None) -> str:
     """Resolve a normalized prefix from the app setting, host.json, or the /api default."""
-    setting = "AzureFunctionsJobHost__extensions__http__routePrefix"
-    if setting in os.environ:
-        return normalize_route_prefix(os.environ[setting])
+    if ROUTE_PREFIX_ENV_VAR in os.environ:
+        return normalize_route_prefix(os.environ[ROUTE_PREFIX_ENV_VAR])
     path = Path(host_json) if host_json is not None else Path("host.json")
-    prefix, reason = _read_route_prefix(path)
+    prefix, reason = read_route_prefix(path)
     if reason is not None:
         warnings.warn(
             f"Could not read route prefix from {path}: {reason}; using {DEFAULT_ROUTE_PREFIX!r}.",
