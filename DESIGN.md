@@ -188,7 +188,9 @@ The final call-flow is:
 
 1. Snapshot metadata and scan-lifetime warnings; assemble operations and hoist
    definitions into the complete component map. Compilation events accumulate
-   locally rather than updating the registry during the walk.
+   locally rather than updating the registry during the walk. For targets before
+   3.2, omit response `itemSchema` before hoisting models and record a downgrade
+   warning so the omitted schema leaves no unused component.
 2. Convert inline request, response (including `itemSchema` and headers), and
    parameter schemas: 3.1 and 3.2 use `_convert_operation_schemas_to_3_1` for legacy
    nullable/example syntax; 3.0 uses `_convert_operation_schemas_to_3_0` for nullable

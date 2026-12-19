@@ -918,8 +918,7 @@ class TestItemSchemaDowngradeDrop:
     """``itemSchema`` is an OpenAPI 3.2-only media key. On a pre-3.2 target its
     streaming semantics cannot be expressed, so the downgrade must surface
     through the same structured VERSION_DOWNGRADE_DROP channel as operation-level
-    drops (#492) -- not only as a bare RuntimeWarning. The field itself is still
-    emitted as-is (out of scope: 3.2 emission semantics)."""
+    drops (#492) and omit the unsupported key."""
 
     def _register(self, registry: OpenAPIRegistry) -> None:
         register_openapi_metadata(
@@ -949,11 +948,7 @@ class TestItemSchemaDowngradeDrop:
         assert "itemSchema" in drops[0].message
         assert OPENAPI_VERSION_3_1 in drops[0].message
 
-    def test_item_schema_still_emitted_on_pre_3_2(self) -> None:
-        """``itemSchema`` is still emitted on pre-3.2 targets; the downgrade is only reported."""
-        # Out of scope for #492: itemSchema emission is unchanged; the field is
-        # retained as-is so existing consumers are not silently broken. Only the
-        # structured observability is added.
+    def test_item_schema_omitted_on_pre_3_2(self) -> None:
         reg = OpenAPIRegistry()
         self._register(reg)
         spec = generate_openapi_spec(
@@ -962,7 +957,7 @@ class TestItemSchemaDowngradeDrop:
         media = spec["paths"]["/api/events"]["get"]["responses"]["200"]["content"][
             "text/event-stream"
         ]
-        assert "itemSchema" in media
+        assert media == {}
 
     def test_item_schema_no_drop_under_3_2(self) -> None:
         reg = OpenAPIRegistry()

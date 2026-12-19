@@ -76,6 +76,33 @@ def _openapi_32_registry() -> OpenAPIRegistry:
     return registry
 
 
+@pytest.mark.parametrize("version", ["3.0.0", "3.1.0"])
+def test_streaming_response_downgrade_validates_without_mutating_input(version: str) -> None:
+    registry = OpenAPIRegistry()
+    media = {"schema": {"type": "string"}, "itemSchema": _Event}
+    register_openapi_metadata(
+        "/events",
+        "get",
+        response={200: {"description": "Events", "content": {"text/event-stream": media}}},
+        registry=registry,
+    )
+
+    with pytest.warns(RuntimeWarning, match="itemSchema"):
+        spec = generate_openapi_spec(registry=registry, openapi_version=version, route_prefix="")
+
+    validate(spec)
+    content = spec["paths"]["/events"]["get"]["responses"]["200"]["content"]
+    assert content["text/event-stream"] == {"schema": {"type": "string"}}
+    assert "_Event" not in spec.get("components", {}).get("schemas", {})
+    assert media["itemSchema"] is _Event
+
+    latest = generate_openapi_spec(registry=registry, openapi_version="3.2.0", route_prefix="")
+    latest_content = latest["paths"]["/events"]["get"]["responses"]["200"]["content"]
+    assert latest_content["text/event-stream"]["itemSchema"] == {
+        "$ref": "#/components/schemas/_Event"
+    }
+
+
 def test_openapi_32_only_constructs_pass_external_validation_without_warnings() -> None:
     # Given
     registry = _openapi_32_registry()

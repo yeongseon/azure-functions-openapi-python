@@ -407,10 +407,10 @@ is emitted under a spec version that understands `itemSchema`:
 spec = generate_openapi_spec(openapi_version="3.2.0")
 ```
 
-> `itemSchema` is an OpenAPI 3.2 construct. If you emit it while targeting
-> `3.0.0` or `3.1.0`, the field is still written out but a `RuntimeWarning` is
-> raised, since 3.0/3.1 tooling may not understand it. Prefer `3.2.0` for
-> streaming responses.
+> For OpenAPI `3.0.0` and `3.1.0`, the generator omits `itemSchema` and keeps
+> the rest of the media type, including any whole-response `schema`. It emits
+> a `RuntimeWarning` and records a `version-downgrade-drop` diagnostic.
+> Use `3.2.0` to describe individual streamed items.
 
 ## Parameters (query/path/header/cookie)
 

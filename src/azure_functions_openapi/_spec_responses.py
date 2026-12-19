@@ -35,12 +35,8 @@ def build_responses(
                     key in media_obj for key in _MEDIA_SCHEMA_KEYS
                 ):
                     new_media_obj = dict(media_obj)
-                    for schema_key in _MEDIA_SCHEMA_KEYS:
-                        if schema_key in new_media_obj:
-                            new_media_obj[schema_key] = resolve_media_schema(
-                                new_media_obj[schema_key], context
-                            )
                     if "itemSchema" in new_media_obj and context.openapi_version != "3.2.0":
+                        del new_media_obj["itemSchema"]
                         downgrade_message = (
                             f"Response media type '{media}' for "
                             f"function '{func_name}' uses "
@@ -48,8 +44,7 @@ def build_responses(
                             f"feature for sequential/streaming media "
                             f"types, but the target openapi_version "
                             f"is {context.openapi_version}. The field is "
-                            f"emitted as-is but may not be understood "
-                            f"by 3.0/3.1 tooling. Use "
+                            f"omitted. Use "
                             f"openapi_version='3.2.0' for streaming "
                             f"responses."
                         )
@@ -57,6 +52,11 @@ def build_responses(
                         warnings.warn(
                             downgrade_message, RuntimeWarning, stacklevel=context.warning_stacklevel
                         )
+                    for schema_key in _MEDIA_SCHEMA_KEYS:
+                        if schema_key in new_media_obj:
+                            new_media_obj[schema_key] = resolve_media_schema(
+                                new_media_obj[schema_key], context
+                            )
                     media_obj = new_media_obj
                 hoisted_content[media] = media_obj
             resp["content"] = hoisted_content
