@@ -13,6 +13,7 @@ from azure_functions_openapi._endpoint_contract import (
     read_v2_responses,
 )
 from azure_functions_openapi._operation_provenance import OperationProvenance
+from azure_functions_openapi._response_status import response_model_status
 from azure_functions_openapi._warnings import WarningCode
 from azure_functions_openapi.exceptions import OpenAPISpecConfigError
 from azure_functions_openapi.registry import (
@@ -331,8 +332,8 @@ def _effective_response_details(
     """Return a ``{status: response_object}`` map covering both representations.
 
     ``response_model`` has no per-status structure of its own: generation
-    targets it at the first 2xx status already declared *anywhere* for this
-    operation, or ``"200"`` when none exists yet -- ``known_statuses`` carries
+    targets the first 2xx status that permits a body, skipping 204 and 205.
+    Only operations without any declared 2xx default to 200. ``known_statuses`` carries
     that cross-representation context in (the union of both sides' raw
     ``response`` keys), so a bare ``response_model`` compares against the
     status the *other* side actually declares instead of always defaulting to
@@ -352,11 +353,9 @@ def _effective_response_details(
 
     response_model = entry.get("response_model")
     if response_model is not None:
-        target_status = "200"
-        for status_key in known_statuses:
-            if status_key.isdigit() and 200 <= int(status_key) < 300:
-                target_status = status_key
-                break
+        target_status = response_model_status(known_statuses)
+        if target_status is None:
+            return details
         # Store the raw model reference, not its compiled schema: setdefault()
         # discards this dict entirely when target_status already has a raw
         # response entry, and even when it is used, _response_details_conflict()

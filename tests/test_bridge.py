@@ -1126,6 +1126,21 @@ def test_find_model_conflict_response_model_targets_first_declared_2xx_status() 
     assert _find_model_conflict(existing, discovered) == "status 201"
 
 
+def test_find_model_conflict_skips_no_content_before_created() -> None:
+    existing = {"response_model": ResponseModel}
+    discovered = {
+        "response": {
+            "204": {"description": "No Content"},
+            "205": {"description": "Reset Content"},
+            "201": {
+                "description": "created",
+                "content": {"application/json": {"schema": AltResponseModel.model_json_schema()}},
+            },
+        }
+    }
+    assert _find_model_conflict(existing, discovered) == "status 201"
+
+
 def test_find_model_conflict_ignores_response_when_inferred() -> None:
     # An inferred response (P1-A) is the lowest-precedence source and must
     # never conflict with discovered validation metadata -- it is superseded

@@ -774,7 +774,7 @@ def openapi(
         Response parameter. Accepts either:
 
         * a Pydantic model class (its schema is injected into the first 2xx
-          response), or
+          response that permits a body, skipping 204 and 205), or
         * a dict keyed by status code whose values are OpenAPI Response Objects.
           Each value may additionally be a bare Pydantic model class as shorthand
           for a JSON body of that schema, and a model class may also appear in the

@@ -5,6 +5,7 @@ import warnings
 
 from pydantic import BaseModel
 
+from azure_functions_openapi._response_status import response_model_status
 from azure_functions_openapi._schema_version_conversion import _MEDIA_SCHEMA_KEYS
 from azure_functions_openapi._spec_build_context import BuildContext
 from azure_functions_openapi._spec_operation_resolution import ResolvedOperation
@@ -72,12 +73,9 @@ def build_responses(
         responses[str(status)] = resp
 
     if meta.get("response_model"):
-        target_status = "200"
-        for status_key in responses:
-            key = str(status_key)
-            if key.isdigit() and 200 <= int(key) < 300:
-                target_status = key
-                break
+        target_status = response_model_status(responses)
+        if target_status is None:
+            return responses
         try:
             model_schema = context.model_to_schema(
                 meta["response_model"], context.components, mode="serialization"
