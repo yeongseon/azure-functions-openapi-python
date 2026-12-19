@@ -137,7 +137,7 @@ def test_pre_drop_validation_is_not_final_document_validation(
         assert op["responses"] == {"700": {"description": "invalid"}}
         assert actual == (SpecWarning(WarningCode.SPEC_VALIDATION, message),)
     else:
-        assert spec["paths"]["/api/invalid"] == {}
+        assert "/api/invalid" not in spec["paths"]
         assert [w.code for w in actual] == [WarningCode.VERSION_DOWNGRADE_DROP]
     with pytest.raises(OpenAPISpecConfigError) as caught:
         generate_openapi_spec(registry=registry, openapi_version=version, strict=True)

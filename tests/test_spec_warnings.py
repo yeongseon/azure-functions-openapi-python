@@ -855,7 +855,7 @@ class TestDowngradeDropWarnings:
         assert len(drops) == 1
         assert "PURGE" in drops[0].message
         # The dropped operation really is gone from the spec.
-        assert "purge" not in spec["paths"]["/api/cache"]
+        assert "/api/cache" not in spec["paths"]
 
     def test_query_drop_surfaces_structured_warning(self) -> None:
         reg = self._query_registry()
@@ -867,7 +867,7 @@ class TestDowngradeDropWarnings:
         ]
         assert len(drops) == 1
         assert "query" in drops[0].message.lower()
-        assert "query" not in spec["paths"]["/api/search"]
+        assert "/api/search" not in spec["paths"]
 
     def test_no_drop_warning_under_3_2(self) -> None:
         reg = self._custom_method_registry()
@@ -906,6 +906,39 @@ class TestDowngradeDropWarnings:
         reg = self._custom_method_registry()
         report = generate_openapi_report(openapi_version=OPENAPI_VERSION_3_1, registry=reg)
         assert any(w.code == WarningCode.VERSION_DOWNGRADE_DROP for w in report.warnings)
+
+    def test_empty_paths_gate_after_method_downgrade(self, tmp_path: Any) -> None:
+        register_openapi_metadata(path="/api/cache", method="purge", summary="Purge cache")
+        register_openapi_metadata(path="/api/search", method="query", summary="Query search")
+        out = tmp_path / "openapi.json"
+        args = _args(openapi_version="3.0", fail_on_empty_paths=True, output=str(out))
+        assert handle_generate(args) == 1
+        assert not out.exists()
+
+        register_openapi_metadata(path="/api/search", method="get", summary="Search")
+        assert handle_generate(args) == 0
+        paths = json.loads(out.read_text(encoding="utf-8"))["paths"]
+        assert list(paths) == ["/api/search"]
+        assert "get" in paths["/api/search"]
+
+    def test_dropped_methods_preserve_path_metadata_and_references(self) -> None:
+        from azure_functions_openapi.spec import (
+            _drop_unsupported_query,
+            _restructure_additional_operations,
+        )
+
+        spec = {
+            "paths": {
+                "/a": {"query": {}, "summary": "Search"},
+                "/b": {"purge": {}, "$ref": "#/components/pathItems/Cache"},
+            }
+        }
+        _restructure_additional_operations(spec, OPENAPI_VERSION_3_1)
+        _drop_unsupported_query(spec, OPENAPI_VERSION_3_1)
+        assert spec["paths"] == {
+            "/a": {"summary": "Search"},
+            "/b": {"$ref": "#/components/pathItems/Cache"},
+        }
 
     def test_fail_on_warnings_catches_downgrade_drop(self) -> None:
         # The global CLI path must exit non-zero: a silently dropped operation on
