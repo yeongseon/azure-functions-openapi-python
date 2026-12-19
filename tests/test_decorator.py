@@ -875,6 +875,29 @@ def test_openapi_responses_default_only_gets_explicit_200() -> None:
     assert responses["default"]["description"] == "Anything"
 
 
+@pytest.mark.parametrize("statuses", [(204,), (205,), (204, 205, 400), (204, 205, 201, 202)])
+def test_response_model_skips_bodyless_statuses(statuses: tuple[int, ...]) -> None:
+    _clear_registry()
+    register_openapi_metadata(
+        path="/api/items",
+        method="post",
+        summary="Create item",
+        response_model=_UnifiedResponseModel,
+        response={status: {"description": str(status)} for status in statuses},
+    )
+
+    spec = generate_openapi_spec(route_prefix="")
+    responses = spec["paths"]["/api/items"]["post"]["responses"]
+    assert set(responses) == {str(status) for status in statuses}
+    for status, response in responses.items():
+        if status == "201":
+            assert response["content"]["application/json"]["schema"]["$ref"].endswith(
+                "/_UnifiedResponseModel"
+            )
+        else:
+            assert "content" not in response
+
+
 def test_openapi_responses_default_with_response_model_not_targeted() -> None:
     """`response_model` never selects `"default"` as its 2xx target."""
     _clear_registry()
