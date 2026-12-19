@@ -146,6 +146,8 @@ def test_report_and_cli_warning_order_survive_later_scan_and_generation(
     registry.add_discovery_warning("alpha", "missing trigger")
     scan_endpoint_metadata(func.FunctionApp(), registry=registry)
     registry.set("custom", {"route": "custom", "method": "purge"})
+    # Keep one emitted route so stderr contains only the structured warnings under test.
+    registry.set("kept", {"route": "kept", "method": "get"})
     report = compiler.generate_openapi_report(registry=registry)
     scan_endpoint_metadata(EmptyApp(), registry=registry)
     compiler.generate_openapi_report(registry=registry, openapi_version="3.2.0")
