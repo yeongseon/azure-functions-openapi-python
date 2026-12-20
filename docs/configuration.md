@@ -157,9 +157,11 @@ existing malformed-operation convention by skipping that operation and
 recording an `operation-skipped` structured warning.
 
 **Precedence.** An explicit `parameters` entry always wins. If it declares a
-schema that disagrees with the route constraint, the explicit schema is kept and
-the disagreement is reported — as a warning normally, and as an error under
-`strict=True`. An explicit entry with no `schema` adopts the constraint's.
+schema that disagrees with the route constraint, generation keeps the explicit
+schema and reports a `schema-substitution` warning for each affected operation.
+The CLI flag `--fail-on-warnings` catches this conflict. With `strict=True`,
+generation raises an error. An explicit entry with no `schema` adopts the
+constraint's schema.
 
 ### Request/response models
 
