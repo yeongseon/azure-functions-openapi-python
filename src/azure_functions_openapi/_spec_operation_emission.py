@@ -41,15 +41,17 @@ def emit_operations(
 ) -> None:
     """Copy method-independent parts before per-method mutation or conversion."""
     func_name, meta = entry
+    has_request_model = meta.get("request_model") is not None
     for method in operation.methods:
         body_methods = {"post", "put", "patch", "delete", "query"}
         if (
             not operation.methods_expanded
-            and meta.get("request_model") is not None
+            and (has_request_model or meta.get("request_body") is not None)
             and method not in body_methods
         ):
+            declaration = "request model" if has_request_model else "request body"
             message = (
-                f"{func_name}: explicit request model dropped from bodyless "
+                f"{func_name}: explicit {declaration} dropped from bodyless "
                 f"operation {method.upper()} {operation.path}"
             )
             if strict:
