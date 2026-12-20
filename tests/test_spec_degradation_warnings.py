@@ -158,17 +158,21 @@ def test_warnings_do_not_leak_between_registries() -> None:
     assert "schema-substitution" not in _codes(healthy_spec, healthy)
 
 
-def test_strict_rejects_request_model_on_bodyless_method() -> None:
+@pytest.mark.parametrize(
+    ("declaration", "label"),
+    [
+        ({"request_model": _Filter}, "request model"),
+        ({"request_body": {"type": "object"}}, "request body"),
+    ],
+)
+def test_bodyless_method_reports_dropped_request(declaration: dict[str, Any], label: str) -> None:
     registry = OpenAPIRegistry()
-    register_openapi_metadata("/search", "GET", request_model=_Filter, registry=registry)
+    register_openapi_metadata("/search", "GET", registry=registry, **declaration)
 
-    with pytest.raises(OpenAPISpecConfigError, match="GET /api/search"):
+    with pytest.raises(
+        OpenAPISpecConfigError, match=f"{label} dropped from bodyless operation GET /api/search"
+    ):
         generate_openapi_spec(registry=registry, strict=True)
-
-
-def test_non_strict_warns_when_request_model_is_dropped() -> None:
-    registry = OpenAPIRegistry()
-    register_openapi_metadata("/search", "GET", request_model=_Filter, registry=registry)
 
     spec = generate_openapi_spec(registry=registry)
 
@@ -178,8 +182,9 @@ def test_non_strict_warns_when_request_model_is_dropped() -> None:
         for warning in collect_spec_warnings(spec, registry=registry)
         if warning.code.value == "schema-substitution"
     )
-    assert "request model" in warning.message
+    assert label in warning.message
     assert "GET /api/search" in warning.message
+    assert warning.location == "request body"
 
 
 def test_strict_decorator_request_failure_identifies_operation(

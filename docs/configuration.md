@@ -168,6 +168,12 @@ For model declarations, raw-schema alternatives and status-code maps, use
 The [migration guide](migration/unified-params.md) covers replacing the removed
 decorator arguments with `requests=` and `responses=`.
 
+If you explicitly register a bodyless method such as GET or HEAD with a request
+model or raw request schema, generation omits the body and reports a
+`schema-substitution` warning. With `strict=True`, it raises
+`OpenAPISpecConfigError`. When a route automatically expands to multiple methods,
+omitting the body for bodyless methods is expected and produces no such warning.
+
 Explicit model conversion failures are operation-attributed. With
 `strict=True`, generation raises and preserves the conversion exception as the
 cause; the error identifies the method, normalized emitted path (including the
