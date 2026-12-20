@@ -34,6 +34,10 @@ def build_security_schemes(
         result.update(copy.deepcopy(security_schemes))
     for meta in entries.values():
         scheme = meta.get("security_scheme")
+        if infer_auth_level and not meta.get("_security_declared") and not scheme:
+            inferred = infer_auth_security(meta.get("_auth_level"))
+            if inferred is not None:
+                scheme = inferred[1]
         if isinstance(scheme, dict):
             for name, definition in scheme.items():
                 if name in result and result[name] != definition:
@@ -42,9 +46,4 @@ def build_security_schemes(
                         f"existing={result[name]!r}, new={definition!r}"
                     )
                 result[name] = copy.deepcopy(definition)
-        if infer_auth_level and not meta.get("_security_declared") and not scheme:
-            inferred = infer_auth_security(meta.get("_auth_level"))
-            if inferred is not None:
-                for name, definition in inferred[1].items():
-                    result.setdefault(name, definition)
     return result

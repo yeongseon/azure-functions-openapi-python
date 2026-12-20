@@ -10,6 +10,7 @@ import pytest
 from azure_functions_openapi.adapters import extract_auth_level, extract_http_binding
 from azure_functions_openapi.bridge import scan_endpoint_metadata
 from azure_functions_openapi.decorator import clear_openapi_registry, openapi
+from azure_functions_openapi.exceptions import OpenAPISpecConfigError
 from azure_functions_openapi.registry import OpenAPIRegistry
 from azure_functions_openapi.spec import (
     AZURE_FUNCTION_KEY_SCHEME_NAME,
@@ -86,7 +87,8 @@ def test_extract_auth_level_none_when_absent() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_function_level_infers_security_when_enabled() -> None:
+@pytest.fixture
+def function_registry() -> OpenAPIRegistry:
     app = func.FunctionApp()
 
     @openapi(summary="orders")
@@ -94,13 +96,41 @@ def test_function_level_infers_security_when_enabled() -> None:
     def orders(req: func.HttpRequest) -> func.HttpResponse:  # pragma: no cover
         return func.HttpResponse("ok")
 
-    reg = _scan(app)
-    spec = generate_openapi_spec(registry=reg, infer_auth_level=True)
+    return _scan(app)
+
+
+def test_function_level_infers_security_when_enabled(function_registry: OpenAPIRegistry) -> None:
+    spec = generate_openapi_spec(registry=function_registry, infer_auth_level=True)
 
     assert spec["paths"]["/api/orders"]["get"]["security"] == [{AZURE_FUNCTION_KEY_SCHEME_NAME: []}]
     assert spec["components"]["securitySchemes"] == {
         AZURE_FUNCTION_KEY_SCHEME_NAME: _FUNCTION_KEY_SCHEME
     }
+
+
+def test_inferred_scheme_rejects_conflicting_global_definition(
+    function_registry: OpenAPIRegistry,
+) -> None:
+    with pytest.raises(
+        OpenAPISpecConfigError,
+        match="Conflicting security scheme definition for 'AzureFunctionKey'",
+    ):
+        generate_openapi_spec(
+            registry=function_registry,
+            infer_auth_level=True,
+            security_schemes={AZURE_FUNCTION_KEY_SCHEME_NAME: {"type": "http", "scheme": "bearer"}},
+        )
+
+
+def test_inferred_scheme_accepts_matching_global_definition(
+    function_registry: OpenAPIRegistry,
+) -> None:
+    schemes = {AZURE_FUNCTION_KEY_SCHEME_NAME: _FUNCTION_KEY_SCHEME}
+    spec = generate_openapi_spec(
+        registry=function_registry, infer_auth_level=True, security_schemes=schemes
+    )
+    assert spec["components"]["securitySchemes"] == schemes
+    assert spec["paths"]["/api/orders"]["get"]["security"] == [{AZURE_FUNCTION_KEY_SCHEME_NAME: []}]
 
 
 def test_admin_level_infers_function_key_scheme() -> None:

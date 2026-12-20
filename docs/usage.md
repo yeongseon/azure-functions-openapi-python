@@ -597,8 +597,12 @@ components:
   `@openapi`-only path cannot see the HTTP trigger binding, so no `auth_level`
   is available there. The CLI rejects `--infer-auth-level` unless
   `--app module:variable` supplies a scan-capable `FunctionApp`.
-- User-supplied values always win: inference injects `security` / `security_scheme`
-  only for operations that have none.
+- Explicit operation security takes precedence. Inference only fills in operations
+  with no declared security or scheme.
+- When a route needs the inferred `AzureFunctionKey` scheme, a matching definition
+  in `security_schemes` is reused. A different definition under that name raises
+  `OpenAPISpecConfigError`. Give the other scheme a distinct name and update its
+  references before generating the document again.
 - **`ADMIN` = host master key.** `FUNCTION` accepts a per-function or host key,
   while `ADMIN` requires the host-wide **master key** — both are sent in the
   `x-functions-key` header, so they share the single `AzureFunctionKey` apiKey
