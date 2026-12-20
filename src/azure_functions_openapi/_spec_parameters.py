@@ -6,6 +6,7 @@ from typing import Any
 
 from azure_functions_openapi._spec_build_context import BuildContext
 from azure_functions_openapi._spec_operation_resolution import ResolvedOperation
+from azure_functions_openapi._warnings import SpecWarning, WarningCode
 from azure_functions_openapi.exceptions import OpenAPISpecConfigError
 from azure_functions_openapi.utils import SUPPORTED_ROUTE_CONSTRAINTS, hoist_inline_defs
 
@@ -59,6 +60,17 @@ def build_parameters(
                 if context.strict:
                     raise OpenAPISpecConfigError(conflict)
                 logger.warning(conflict)
+                for method in operation.methods:
+                    context.events.schema_substitutions.append(
+                        SpecWarning(
+                            code=WarningCode.SCHEMA_SUBSTITUTION,
+                            message=conflict,
+                            function_name=str(operation.logical_name),
+                            path=operation.path,
+                            method=method.upper(),
+                            location=f"path parameter '{name}'",
+                        )
+                    )
             elif existing.get("schema") is None:
                 existing["schema"] = schema
 

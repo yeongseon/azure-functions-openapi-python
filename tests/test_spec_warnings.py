@@ -407,6 +407,43 @@ def _args(**overrides: Any) -> argparse.Namespace:
 
 
 class TestCliFailOnWarnings:
+    @pytest.mark.parametrize(("declared_type", "exit_code"), [("string", 2), ("integer", 0)])
+    def test_explicit_path_schema_against_route_constraint(
+        self, declared_type: str, exit_code: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        default_registry.set(
+            "lookup",
+            {
+                "summary": "Lookup",
+                "method": "get",
+                "route": "items/{id:int}",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": True,
+                        "schema": {"type": declared_type},
+                    }
+                ],
+            },
+        )
+
+        report = generate_openapi_report(title="API")
+        (param,) = report.spec["paths"]["/api/items/{id}"]["get"]["parameters"]
+        assert param["schema"] == {"type": declared_type}
+        assert handle_generate(_args(fail_on_warnings=True)) == exit_code
+        diagnostics = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line]
+        if exit_code:
+            (warning,) = report.warnings
+            assert warning.code == WarningCode.SCHEMA_SUBSTITUTION
+            assert warning.function_name == "lookup"
+            assert (warning.method, warning.path) == ("GET", "/api/items/{id}")
+            assert warning.location == "path parameter 'id'"
+            assert diagnostics == [warning.to_dict()]
+        else:
+            assert not report.warnings
+            assert not diagnostics
+
     def test_returns_zero_with_warnings_when_flag_absent(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
