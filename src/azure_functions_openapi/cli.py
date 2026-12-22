@@ -119,7 +119,7 @@ def main() -> int:
         if args.command == "generate":
             return handle_generate(args)
         else:
-            print(f"Unknown command: {args.command}")
+            print(f"Unknown command: {args.command}", file=sys.stderr)
             return 1
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
@@ -306,7 +306,8 @@ def handle_generate(args: argparse.Namespace) -> int:
             write_text_atomic(output_path, content)
             print(f"OpenAPI specification written to {output_path}")
         else:
-            print(content)
+            # safe_dump already ends with a newline; JSON does not.
+            print(content, end="" if content.endswith("\n") else "\n")
 
         return 0
     except OpenAPISpecConfigError as e:
