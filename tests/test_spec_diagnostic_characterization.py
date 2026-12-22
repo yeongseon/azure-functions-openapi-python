@@ -137,7 +137,7 @@ def test_pre_drop_validation_is_not_final_document_validation(
         assert op["responses"] == {"700": {"description": "invalid"}}
         assert actual == (SpecWarning(WarningCode.SPEC_VALIDATION, message),)
     else:
-        assert spec["paths"]["/api/invalid"] == {}
+        assert "/api/invalid" not in spec["paths"]
         assert [w.code for w in actual] == [WarningCode.VERSION_DOWNGRADE_DROP]
     with pytest.raises(OpenAPISpecConfigError) as caught:
         generate_openapi_spec(registry=registry, openapi_version=version, strict=True)
@@ -161,13 +161,13 @@ def test_item_schema_runtime_and_structured_warning_equivalence(version: str) ->
             },
         },
     )
-    # When: even strict mode currently retains pre-3.2 itemSchema.
+    # When: pre-3.2 targets drop itemSchema and report it.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         spec = generate_openapi_spec(registry=registry, openapi_version=version, strict=True)
     # Then
     assert spec["paths"]["/api/events"]["get"]["responses"]["200"]["content"] == {
-        "text/event-stream": {"itemSchema": {"type": "string"}},
+        "text/event-stream": {"itemSchema": {"type": "string"}} if version == "3.2.0" else {},
     }
     expected = (
         []
@@ -175,8 +175,8 @@ def test_item_schema_runtime_and_structured_warning_equivalence(version: str) ->
         else [
             "Response media type 'text/event-stream' for function 'events' uses 'itemSchema', "
             "which is an OpenAPI 3.2 feature for sequential/streaming media types, but the target "
-            f"openapi_version is {version}. The field is emitted as-is but may not be understood "
-            "by 3.0/3.1 tooling. Use openapi_version='3.2.0' for streaming responses.",
+            f"openapi_version is {version}. The field was removed from the "
+            "output. Use openapi_version='3.2.0' for streaming responses.",
         ]
     )
     assert [(w.category, str(w.message)) for w in caught] == [(RuntimeWarning, m) for m in expected]

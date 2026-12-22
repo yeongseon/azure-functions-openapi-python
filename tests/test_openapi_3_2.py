@@ -614,10 +614,8 @@ class TestAdditionalOperations3_2:
         finally:
             clear_openapi_registry()
 
-        path_item = spec["paths"]["/api/cache"]
-        # 3.1 cannot represent it: dropped, and no additionalOperations emitted.
-        assert "purge" not in path_item
-        assert "additionalOperations" not in path_item
+        # 3.1 cannot represent it: the path has no operation left and is removed.
+        assert "/api/cache" not in spec["paths"]
 
     def test_custom_method_on_3_1_strict_raises(self) -> None:
         from azure_functions_openapi.decorator import clear_openapi_registry
@@ -750,7 +748,7 @@ class TestQueryMethod3_2:
         finally:
             clear_openapi_registry()
 
-        assert "query" not in spec["paths"]["/api/search"]
+        assert "/api/search" not in spec["paths"]
         assert any(
             "query" in record.getMessage().lower()
             for record in caplog.records

@@ -855,7 +855,7 @@ class TestDowngradeDropWarnings:
         assert len(drops) == 1
         assert "PURGE" in drops[0].message
         # The dropped operation really is gone from the spec.
-        assert "purge" not in spec["paths"]["/api/cache"]
+        assert "/api/cache" not in spec["paths"]
 
     def test_query_drop_surfaces_structured_warning(self) -> None:
         reg = self._query_registry()
@@ -867,7 +867,7 @@ class TestDowngradeDropWarnings:
         ]
         assert len(drops) == 1
         assert "query" in drops[0].message.lower()
-        assert "query" not in spec["paths"]["/api/search"]
+        assert "/api/search" not in spec["paths"]
 
     def test_no_drop_warning_under_3_2(self) -> None:
         reg = self._custom_method_registry()
@@ -919,7 +919,7 @@ class TestItemSchemaDowngradeDrop:
     streaming semantics cannot be expressed, so the downgrade must surface
     through the same structured VERSION_DOWNGRADE_DROP channel as operation-level
     drops (#492) -- not only as a bare RuntimeWarning. The field itself is still
-    emitted as-is (out of scope: 3.2 emission semantics)."""
+    removed from the emitted document."""
 
     def _register(self, registry: OpenAPIRegistry) -> None:
         register_openapi_metadata(
@@ -949,11 +949,7 @@ class TestItemSchemaDowngradeDrop:
         assert "itemSchema" in drops[0].message
         assert OPENAPI_VERSION_3_1 in drops[0].message
 
-    def test_item_schema_still_emitted_on_pre_3_2(self) -> None:
-        """``itemSchema`` is still emitted on pre-3.2 targets; the downgrade is only reported."""
-        # Out of scope for #492: itemSchema emission is unchanged; the field is
-        # retained as-is so existing consumers are not silently broken. Only the
-        # structured observability is added.
+    def test_item_schema_removed_on_pre_3_2_without_mutating_input(self) -> None:
         reg = OpenAPIRegistry()
         self._register(reg)
         spec = generate_openapi_spec(
@@ -962,7 +958,11 @@ class TestItemSchemaDowngradeDrop:
         media = spec["paths"]["/api/events"]["get"]["responses"]["200"]["content"][
             "text/event-stream"
         ]
-        assert "itemSchema" in media
+        assert "itemSchema" not in media
+        again = generate_openapi_spec(
+            openapi_version=OPENAPI_VERSION_3_2, registry=reg, route_prefix=""
+        )
+        assert "itemSchema" in str(again["paths"])
 
     def test_item_schema_no_drop_under_3_2(self) -> None:
         reg = OpenAPIRegistry()
