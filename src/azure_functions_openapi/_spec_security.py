@@ -46,5 +46,10 @@ def build_security_schemes(
             inferred = infer_auth_security(meta.get("_auth_level"))
             if inferred is not None:
                 for name, definition in inferred[1].items():
-                    result.setdefault(name, definition)
+                    if name in result and result[name] != definition:
+                        raise OpenAPISpecConfigError(
+                            f"Conflicting security scheme definition for '{name}': "
+                            f"existing={result[name]!r}, inferred={definition!r}"
+                        )
+                    result[name] = definition
     return result

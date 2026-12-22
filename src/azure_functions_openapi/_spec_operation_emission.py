@@ -43,13 +43,16 @@ def emit_operations(
     func_name, meta = entry
     for method in operation.methods:
         body_methods = {"post", "put", "patch", "delete", "query"}
-        if (
-            not operation.methods_expanded
-            and meta.get("request_model") is not None
-            and method not in body_methods
-        ):
+        dropped = (
+            "request model"
+            if meta.get("request_model") is not None
+            else "request body"
+            if meta.get("request_body") is not None
+            else None
+        )
+        if not operation.methods_expanded and dropped and method not in body_methods:
             message = (
-                f"{func_name}: explicit request model dropped from bodyless "
+                f"{func_name}: explicit {dropped} dropped from bodyless "
                 f"operation {method.upper()} {operation.path}"
             )
             if strict:

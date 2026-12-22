@@ -35,21 +35,17 @@ def build_responses(
                     key in media_obj for key in _MEDIA_SCHEMA_KEYS
                 ):
                     new_media_obj = dict(media_obj)
-                    for schema_key in _MEDIA_SCHEMA_KEYS:
-                        if schema_key in new_media_obj:
-                            new_media_obj[schema_key] = resolve_media_schema(
-                                new_media_obj[schema_key], context
-                            )
                     if "itemSchema" in new_media_obj and context.openapi_version != "3.2.0":
+                        # Removed before resolution so no orphan component is registered.
+                        del new_media_obj["itemSchema"]
                         downgrade_message = (
                             f"Response media type '{media}' for "
                             f"function '{func_name}' uses "
                             f"'itemSchema', which is an OpenAPI 3.2 "
                             f"feature for sequential/streaming media "
                             f"types, but the target openapi_version "
-                            f"is {context.openapi_version}. The field is "
-                            f"emitted as-is but may not be understood "
-                            f"by 3.0/3.1 tooling. Use "
+                            f"is {context.openapi_version}. The field was "
+                            f"removed from the output. Use "
                             f"openapi_version='3.2.0' for streaming "
                             f"responses."
                         )
@@ -57,6 +53,11 @@ def build_responses(
                         warnings.warn(
                             downgrade_message, RuntimeWarning, stacklevel=context.warning_stacklevel
                         )
+                    for schema_key in _MEDIA_SCHEMA_KEYS:
+                        if schema_key in new_media_obj:
+                            new_media_obj[schema_key] = resolve_media_schema(
+                                new_media_obj[schema_key], context
+                            )
                     media_obj = new_media_obj
                 hoisted_content[media] = media_obj
             resp["content"] = hoisted_content
@@ -72,12 +73,14 @@ def build_responses(
         responses[str(status)] = resp
 
     if meta.get("response_model"):
-        target_status = "200"
-        for status_key in responses:
-            key = str(status_key)
-            if key.isdigit() and 200 <= int(key) < 300:
-                target_status = key
-                break
+        success = [key for key in responses if key.isdigit() and 200 <= int(key) < 300]
+        with_body = [key for key in success if key not in ("204", "205")]
+        # 204/205 cannot carry content; when they are the only declared success
+        # statuses the model has nowhere to go, so no 200 is invented for it.
+        if success and not with_body:
+            ensure_default_response(responses)
+            return responses
+        target_status = with_body[0] if with_body else "200"
         try:
             model_schema = context.model_to_schema(
                 meta["response_model"], context.components, mode="serialization"
