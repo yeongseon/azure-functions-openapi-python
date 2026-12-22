@@ -122,7 +122,7 @@ class TestMain:
                 result = main()
 
         assert result == 1
-        mock_print.assert_called_with("Unknown command: mystery")
+        mock_print.assert_called_with("Unknown command: mystery", file=sys.stderr)
 
     def test_main_returns_1_when_handle_generate_raises(self) -> None:
         """Test main() error branch when generate handler raises."""
@@ -1132,3 +1132,12 @@ class TestIsolateAppFailClosed:
         message = " ".join(str(c.args[0]) for c in mock_print.call_args_list)
         assert "--isolate-app" in message
         assert "cannot be honored" in message
+
+
+def test_yaml_stdout_ends_with_a_single_newline(capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["azure-functions-openapi", "generate", "--format", "yaml"]
+    with mock.patch.object(sys, "argv", argv):
+        assert main() == 0
+
+    out = capsys.readouterr().out
+    assert out.endswith("\n") and not out.endswith("\n\n")
