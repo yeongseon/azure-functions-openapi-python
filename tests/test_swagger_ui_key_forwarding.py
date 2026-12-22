@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from azure_functions_openapi.swagger_oauth import meta_csp
 from azure_functions_openapi.swagger_ui import (
     _redact_query_for_logging,
     _sanitize_url,
@@ -24,7 +25,7 @@ def test_header_script_uses_nonce_and_spec_only_guard(custom_csp: str | None) ->
     assert nonces and len(set(nonces)) == 1
     policy = response.headers["Content-Security-Policy"]
     assert f"'nonce-{nonces[0]}'" in policy
-    assert html.escape(policy, quote=True) in body
+    assert html.escape(meta_csp(policy), quote=True) in body
     assert "{nonce}" not in body
     assert "history.replaceState" in body
     assert body.index("history.replaceState") < body.index("swagger-ui-bundle.js")

@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from azure.functions import HttpResponse
 
-from azure_functions_openapi.swagger_oauth import SwaggerOAuthConfig
+from azure_functions_openapi.swagger_oauth import SwaggerOAuthConfig, meta_csp
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,7 @@ def render_swagger_ui(
 
     # Escape for safe embedding in HTML attributes and JS string literals
     safe_title = html.escape(sanitized_title, quote=True)
-    safe_csp = html.escape(csp_policy, quote=True)
+    safe_csp = html.escape(meta_csp(csp_policy), quote=True)
     safe_url_js = json.dumps(sanitized_url)  # produces "..." with proper escaping
 
     response_interceptor = """
