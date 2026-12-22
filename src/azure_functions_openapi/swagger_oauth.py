@@ -85,10 +85,14 @@ class SwaggerOAuthConfig(BaseModel):
                 const form = new URLSearchParams(request.body);
                 if (new URL(request.url, window.location.href).href !==
                       {json.dumps(self.token_url)} || form.get('client_secret') ||
-                    request.headers.Authorization || !form.get('code_verifier')) {{
+                    Object.entries(request.headers).some(
+                      ([k, v]) => k.toLowerCase() === 'authorization' && v) ||
+                    !form.get('code_verifier')) {{
                   throw new Error('Swagger OAuth endpoint or public-client PKCE settings invalid');
                 }}
-                delete request.headers['X-Requested-With'];
+                Object.keys(request.headers)
+                  .filter(k => k.toLowerCase() === 'x-requested-with')
+                  .forEach(k => delete request.headers[k]);
                 request.redirect = 'error';
               }}"""
 
@@ -96,6 +100,14 @@ class SwaggerOAuthConfig(BaseModel):
     def token_origin(self) -> str:
         parts = urlsplit(self.token_url)
         return f"{parts.scheme}://{parts.netloc}"
+
+
+def meta_csp(policy: str) -> str:
+    """Drop directives that browsers ignore in ``<meta>``; the HTTP header keeps them."""
+    directives = (part.strip() for part in policy.split(";"))
+    return "; ".join(
+        part for part in directives if part and part.split()[0].lower() != "frame-ancestors"
+    )
 
 
 # Swagger's stock callback only warns about mismatched state before redeeming a code.
@@ -164,9 +176,10 @@ def render_swagger_oauth_redirect(*, hsts: str | None = None) -> HttpResponse:
     }
     if hsts is not None:
         headers["Strict-Transport-Security"] = hsts
+    safe_meta_csp = html.escape(meta_csp(csp), quote=True)
     return HttpResponse(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        f'<meta http-equiv="Content-Security-Policy" content="{html.escape(csp, quote=True)}">'
+        f'<meta http-equiv="Content-Security-Policy" content="{safe_meta_csp}">'
         "<title>OAuth callback</title></head><body>"
         f'<script nonce="{nonce}">{_CALLBACK_SCRIPT}</script></body></html>',
         mimetype="text/html",
