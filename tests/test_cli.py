@@ -1135,7 +1135,8 @@ class TestIsolateAppFailClosed:
 
 
 def test_yaml_stdout_ends_with_a_single_newline(capsys: pytest.CaptureFixture[str]) -> None:
-    with mock.patch.object(sys, "argv", ["azure-functions-openapi", "generate", "--format", "yaml"]):
+    argv = ["azure-functions-openapi", "generate", "--format", "yaml"]
+    with mock.patch.object(sys, "argv", argv):
         assert main() == 0
 
     out = capsys.readouterr().out
