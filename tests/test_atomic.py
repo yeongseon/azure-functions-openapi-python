@@ -45,3 +45,15 @@ def test_new_output_uses_process_default_mode(tmp_path: Path) -> None:
         os.umask(previous_umask)
 
     assert stat.S_IMODE(output_path.stat().st_mode) == 0o640
+
+
+def test_overwrite_works_without_fchmod(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows has no ``os.fchmod``; overwriting must still replace the file."""
+    output_path = tmp_path / "openapi.json"
+    output_path.write_text("stale specification", encoding="utf-8")
+    monkeypatch.delattr(os, "fchmod", raising=False)
+
+    write_text_atomic(output_path, "replacement specification")
+
+    assert output_path.read_text(encoding="utf-8") == "replacement specification"
+    assert list(tmp_path.glob(f".{output_path.name}.*")) == []

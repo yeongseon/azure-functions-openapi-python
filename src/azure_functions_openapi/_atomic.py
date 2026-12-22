@@ -7,7 +7,12 @@ import stat
 
 
 def write_text_atomic(destination: Path, content: str) -> None:
-    existing_mode = stat.S_IMODE(destination.stat().st_mode) if destination.exists() else None
+    try:
+        existing_mode: int | None = stat.S_IMODE(destination.stat().st_mode)
+    except FileNotFoundError:
+        existing_mode = None
+    # A replacement stays owner-only until the destination's mode is applied.
+    create_mode = 0o666 if existing_mode is None else 0o600
     temporary_path: Path | None = None
     try:
         while True:
@@ -16,14 +21,14 @@ def write_text_atomic(destination: Path, content: str) -> None:
                 descriptor = os.open(
                     temporary_path,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o666,
+                    create_mode,
                 )
                 break
             except FileExistsError:
                 continue
 
         with os.fdopen(descriptor, mode="w", encoding="utf-8") as temporary_file:
-            if existing_mode is not None:
+            if existing_mode is not None and hasattr(os, "fchmod"):  # absent on Windows
                 os.fchmod(temporary_file.fileno(), existing_mode)
             temporary_file.write(content)
             temporary_file.flush()
