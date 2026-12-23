@@ -1,9 +1,12 @@
 import argparse
 from pathlib import Path
 
+from azure_functions_openapi import __version__
+
 
 def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     parser = argparse.ArgumentParser(description="Azure Functions OpenAPI CLI Tool")
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
     generate = subparsers.add_parser("generate", help="Generate OpenAPI specification")
     generate.add_argument("--config", type=Path, help="TOML project settings file")
@@ -14,7 +17,13 @@ def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "Warning: importing executes all module-level code; use only trusted modules.",
     )
     generate.add_argument("--title", default="API", help="API title (default: API)")
-    generate.add_argument("--version", default="1.0.0", help="API version (default: 1.0.0)")
+    generate.add_argument(
+        "--api-version",
+        "--version",
+        dest="version",
+        default="1.0.0",
+        help="API version (default: 1.0.0)",
+    )
     generate.add_argument("--description", help="API description (Markdown / CommonMark supported)")
     generate.add_argument("--output", "-o", help="Output file path")
     generate.add_argument(
