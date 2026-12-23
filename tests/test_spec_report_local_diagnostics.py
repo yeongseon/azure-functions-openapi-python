@@ -134,9 +134,12 @@ def test_item_schema_runtime_and_structured_messages_match() -> None:
         report = compiler.generate_openapi_report(registry=registry)
     # Then
     assert [w.message for w in report.warnings] == [str(w.message) for w in runtime]
-    assert report.spec["paths"]["/api/events"]["get"]["responses"]["200"]["content"][
-        "text/event-stream"
-    ]["itemSchema"] == {"type": "string"}
+    assert (
+        report.spec["paths"]["/api/events"]["get"]["responses"]["200"]["content"][
+            "text/event-stream"
+        ]
+        == {}
+    )
 
 
 @pytest.mark.parametrize("empty_gate,expected", [(False, 2), (True, 1)])

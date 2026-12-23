@@ -599,9 +599,11 @@ def _drop_unsupported_query(spec: dict[str, Any], openapi_version: str) -> list[
     if openapi_version == OPENAPI_VERSION_3_2:
         return []
     warnings: list[str] = []
-    for path, path_item in spec.get("paths", {}).items():
+    for path, path_item in list(spec.get("paths", {}).items()):
         if isinstance(path_item, dict) and "query" in path_item:
             path_item.pop("query")
+            if not path_item:
+                del spec["paths"][path]
             warnings.append(
                 f"The 'query' HTTP method on {path} requires OpenAPI 3.2; "
                 f"dropped from the {openapi_version} spec"
@@ -633,7 +635,7 @@ def _restructure_additional_operations(spec: dict[str, Any], openapi_version: st
     pre-3.2 spec (empty for 3.2, and for specs with only standard methods).
     """
     warnings: list[str] = []
-    for path, path_item in spec.get("paths", {}).items():
+    for path, path_item in list(spec.get("paths", {}).items()):
         if not isinstance(path_item, dict):
             continue
         custom_methods = sorted(
@@ -659,6 +661,8 @@ def _restructure_additional_operations(spec: dict[str, Any], openapi_version: st
                     f"OpenAPI 3.2 (additionalOperations); dropped from the "
                     f"{openapi_version} spec"
                 )
+            if not path_item:
+                del spec["paths"][path]
 
     return warnings
 

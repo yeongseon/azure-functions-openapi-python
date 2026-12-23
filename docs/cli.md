@@ -24,6 +24,12 @@ Current command set:
 
 - `generate`: build OpenAPI spec in JSON or YAML
 
+## Tool version and module invocation
+
+`azure-functions-openapi -V` (or `--version`) before a subcommand prints the installed package
+version. `generate --api-version` sets the version of your API document; `generate --version` keeps
+working. `python -m azure_functions_openapi` accepts the same arguments as the console script.
+
 ## `generate` command
 
 ### Basic usage
@@ -186,7 +192,7 @@ Discovery semantics:
 | `--config` | - | TOML file path | none | Read explicit project defaults from `[tool.azure-functions-openapi]`; no automatic discovery |
 | `--app` | - | `module` or `module:var` | - | Import the module; use `module:var` to scan route bindings (required for innermost `@openapi`) and endpoint metadata |
 | `--title` | - | any string | `API` | OpenAPI `info.title` |
-| `--version` | - | any string | `1.0.0` | OpenAPI `info.version` |
+| `--api-version` | `--version` | any string | `1.0.0` | OpenAPI `info.version` |
 | `--description` | - | any string | library default | OpenAPI `info.description` (Markdown / CommonMark supported) |
 | `--output` | `-o` | file path | stdout | Write generated content to file |
 | `--format` | `-f` | `json`, `yaml` | `json` | Output serialization format |

@@ -408,9 +408,8 @@ spec = generate_openapi_spec(openapi_version="3.2.0")
 ```
 
 > `itemSchema` is an OpenAPI 3.2 construct. If you emit it while targeting
-> `3.0.0` or `3.1.0`, the field is still written out but a `RuntimeWarning` is
-> raised, since 3.0/3.1 tooling may not understand it. Prefer `3.2.0` for
-> streaming responses.
+> `3.0.0` or `3.1.0`, the field is removed from the output and a `RuntimeWarning`
+> is raised (strict mode raises an error). Use `3.2.0` for streaming responses.
 
 ## Parameters (query/path/header/cookie)
 

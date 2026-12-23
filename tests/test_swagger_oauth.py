@@ -177,3 +177,27 @@ def test_callback_nonce_and_hsts_policy() -> None:
     assert f"script-src 'nonce-{nonce[1]}'" in response.headers["Content-Security-Policy"]
     assert response.headers["Strict-Transport-Security"] == "max-age=60"
     assert "Strict-Transport-Security" not in render_swagger_oauth_redirect().headers
+
+
+@pytest.mark.parametrize("custom", [None, "default-src 'none'; Frame-Ancestors 'none'"])
+def test_meta_csp_omits_frame_ancestors_but_header_keeps_it(custom: str | None) -> None:
+    for response in (
+        render_swagger_ui(custom_csp=custom),
+        render_swagger_oauth_redirect(),
+    ):
+        meta = re.search(
+            r'http-equiv="Content-Security-Policy" content="([^"]*)"',
+            response.get_body().decode(),
+        )
+        assert meta is not None
+        assert "frame-ancestors" not in meta[1].lower()
+        assert "default-src" in meta[1]
+        assert "frame-ancestors" in response.headers["Content-Security-Policy"].lower()
+
+
+def test_token_interceptor_compares_header_names_case_insensitively() -> None:
+    script = _config().request_interceptor()
+
+    assert "k.toLowerCase() === 'authorization'" in script
+    assert "k.toLowerCase() === 'x-requested-with'" in script
+    assert "request.headers.Authorization" not in script
