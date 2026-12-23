@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import importlib
 from pathlib import Path
 import sys
@@ -83,10 +84,14 @@ def _import_app_module(app: str) -> tuple[object | None, bool]:
     return resolved, True
 
 
-def main() -> int:
-    """Main CLI entry point."""
+def main(argv: Sequence[str] | None = None) -> int:
+    """Main CLI entry point.
+
+    Args:
+        argv: Arguments without the program name; defaults to ``sys.argv[1:]``.
+    """
     parser, generate_parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "generate" and args.config is not None:
         try:
             settings = load_generation_settings(args.config)
@@ -94,7 +99,7 @@ def main() -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         generate_parser.set_defaults(**settings.model_dump())
-        args = parser.parse_args()
+        args = parser.parse_args(argv)
 
     app_target = getattr(args, "app", None)
     if (
