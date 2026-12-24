@@ -1,6 +1,9 @@
 name: Dependabot auto-merge
 
-on: pull_request_target
+# `pull_request_target` is blocked by default in public repositories since 2026-12-02.
+# `pull_request` is enough here: nothing is checked out and no secret other than
+# GITHUB_TOKEN is used.
+on: pull_request
 
 permissions:
   contents: write
