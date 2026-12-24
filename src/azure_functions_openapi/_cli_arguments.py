@@ -5,7 +5,9 @@ from azure_functions_openapi import __version__
 
 
 def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
-    parser = argparse.ArgumentParser(description="Azure Functions OpenAPI CLI Tool")
+    parser = argparse.ArgumentParser(
+        prog="azure-functions-openapi", description="Azure Functions OpenAPI CLI Tool"
+    )
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
     generate = subparsers.add_parser("generate", help="Generate OpenAPI specification")
