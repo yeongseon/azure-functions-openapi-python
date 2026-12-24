@@ -33,7 +33,7 @@ def test_module_invocation(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0
-    assert result.stdout.strip().endswith(__version__)
+    assert result.stdout.strip() == f"azure-functions-openapi {__version__}"
 
 
 def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
