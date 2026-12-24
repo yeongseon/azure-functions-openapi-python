@@ -1,6 +1,26 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.33.0](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.32.2...v0.33.0) (2026-12-24)
+
+
+### Features
+
+* **cli:** add tool version flag, --api-version, module invocation and argv injection ([#1080](https://github.com/yeongseon/azure-functions-openapi-python/issues/1080)) ([eec5c88](https://github.com/yeongseon/azure-functions-openapi-python/commit/eec5c88bcb900be6d46d66a069594aaf6715e14b)), refs [#956](https://github.com/yeongseon/azure-functions-openapi-python/issues/956)
+
+
+### Bug Fixes
+
+* **cli:** correct output streams and cross-platform atomic writes ([#1076](https://github.com/yeongseon/azure-functions-openapi-python/issues/1076)) ([535b80e](https://github.com/yeongseon/azure-functions-openapi-python/commit/535b80ee693e0914086ae35a017fe2e17284811e))
+* **cli:** report the console script name for module invocation ([#1084](https://github.com/yeongseon/azure-functions-openapi-python/issues/1084)) ([c42ec8c](https://github.com/yeongseon/azure-functions-openapi-python/commit/c42ec8c42592735430efe9d97d993db2b9723ab6)), refs [#1083](https://github.com/yeongseon/azure-functions-openapi-python/issues/1083)
+* **spec:** correct generated documents and diagnostics ([#1077](https://github.com/yeongseon/azure-functions-openapi-python/issues/1077)) ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **spec:** emit a structured warning for path constraint conflicts ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **spec:** omit no-content response models and pre-3.2 itemSchema ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **spec:** reject conflicting inferred security scheme definitions ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **spec:** remove paths left without operations ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **spec:** report raw request bodies dropped on bodyless methods ([b7737a4](https://github.com/yeongseon/azure-functions-openapi-python/commit/b7737a4c926bf7b148aef018446917c4659373e3))
+* **swagger:** correct meta CSP and OAuth header checks ([#1078](https://github.com/yeongseon/azure-functions-openapi-python/issues/1078)) ([49fd1c8](https://github.com/yeongseon/azure-functions-openapi-python/commit/49fd1c844e22997a5f35150e5884ddbf93d38de3))
+
 ## [0.32.2](https://github.com/yeongseon/azure-functions-openapi-python/compare/v0.32.1...v0.32.2) (2026-12-17)
 
 
