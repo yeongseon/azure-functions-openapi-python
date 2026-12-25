@@ -9,6 +9,38 @@ permissions:
   contents: write
   pull-requests: write
 
+# Auto-merge only updates that leave the published requirements unchanged.
+env:
+  SCOPE_CHECK: |
+    import base64, json, subprocess, sys, tomllib
+
+    def gh(*args):
+        return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
+
+    repo, number = sys.argv[1], sys.argv[2]
+    files = gh(f"repos/{repo}/pulls/{number}/files", "--paginate", "-q", ".[].filename").split()
+    if files != ["pyproject.toml"]:
+        sys.exit(f"manual merge: changes files other than pyproject.toml: {files}")
+    pr = json.loads(gh(f"repos/{repo}/pulls/{number}"))
+    head = pr["head"]["sha"]
+    base = json.loads(gh(f"repos/{repo}/compare/{pr['base']['sha']}...{head}"))["merge_base_commit"]["sha"]
+
+    def published(ref):
+        content = json.loads(gh(f"repos/{repo}/contents/pyproject.toml?ref={ref}"))["content"]
+        data = tomllib.loads(base64.b64decode(content).decode())
+        project = data["project"]
+        extras = project.get("optional-dependencies", {})
+        return (
+            project.get("dependencies"),
+            {name: reqs for name, reqs in extras.items() if name not in ("dev", "docs")},
+            project.get("requires-python"),
+            data.get("build-system"),
+        )
+
+    if published(base) != published(head):
+        sys.exit("manual merge: changes what users install")
+    print("development tooling only")
+
 jobs:
   dependabot-auto-merge:
     runs-on: ubuntu-latest
@@ -25,7 +57,14 @@ jobs:
       # step is the only thing keeping them out of auto-merge (see AGENTS.md).
       - name: Enable auto-merge for pip patch/minor updates
         if: ${{ steps.meta.outputs.package-ecosystem == 'pip' && (steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor') }}
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          if python3 -I -c "$SCOPE_CHECK" "$REPO" "$PR_NUMBER"; then
+            gh pr merge --auto --squash "$PR_URL"
+          else
+            gh pr merge --disable-auto "$PR_URL" || true
+          fi
         env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
