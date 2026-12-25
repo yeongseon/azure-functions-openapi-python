@@ -146,7 +146,7 @@ Merge with `gh pr merge --admin --squash --delete-branch`.
 
 Dropping the approval count removed the only human gate on Dependabot auto-merge (#631 named this cost). It is absorbed by scoping auto-merge, not by accepting the loss:
 
-- **`pip` patch/minor updates auto-merge** once every required check passes. Their risk is covered by the full test matrix.
+- **`pip` patch/minor updates auto-merge** once every required check passes. A `pip` update auto-merges only when it changes `pyproject.toml` alone and leaves the published requirements unchanged (runtime dependencies, extras other than `dev`/`docs`, `requires-python`, build requirements); anything else is merged by a maintainer.
 - **`github-actions` updates never auto-merge.** A bumped action is pinned to a SHA, and the review that matters is confirming that SHA matches its claimed tag — CI cannot catch a wrong one. `dependabot-automerge.yml` enforces this by checking the package ecosystem.
 - Major updates of either kind are not auto-merged.
 

@@ -76,7 +76,7 @@ A review is evidence for the commit it evaluated, not for the PR as a whole.
 These stay visible as exceptions rather than being recorded as reviews:
 
 - **Release Please PRs:** version and changelog only.
-- **Dependabot `pip` patch/minor:** auto-merged on green required CI; see
+- **Dependabot `pip` patch/minor, development tooling only:** auto-merged on green required CI; see
   [AGENTS.md "Dependabot"](https://github.com/yeongseon/azure-functions-openapi-python/blob/main/AGENTS.md#dependabot).
 - **GitHub Actions SHA updates:** never auto-merged; the maintainer's check that each pinned SHA
   matches its claimed tag is the evidence, so record that comparison.
