@@ -263,7 +263,7 @@ def test_auto_environment_is_resolved_before_the_file_is_read(
     def fail(path: Path) -> tuple[str | None, str | None]:
         raise AssertionError(f"{path} was read although the app setting is present")
 
-    monkeypatch.setattr("azure_functions_openapi._cli_route_prefix._read_route_prefix", fail)
+    monkeypatch.setattr("azure_functions_openapi._cli_route_prefix.read_route_prefix", fail)
     monkeypatch.setenv(SETTING, setting)
     # When
     code, output, error = run_cli(["--route-prefix", "auto", "--fail-on-warnings"], "{")

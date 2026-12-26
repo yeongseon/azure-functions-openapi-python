@@ -36,8 +36,9 @@ def _resolve_cli_route_prefix(args: argparse.Namespace) -> tuple[str, tuple[Spec
         return DEFAULT_ROUTE_PREFIX if configured is None else configured, ()
 
     prefix = normalize_route_prefix(requested)
+    configured: str | None
     if ROUTE_PREFIX_ENV_VAR in os.environ:
-        configured: str | None = normalize_route_prefix(os.environ[ROUTE_PREFIX_ENV_VAR])
+        configured = normalize_route_prefix(os.environ[ROUTE_PREFIX_ENV_VAR])
         source_label = ROUTE_PREFIX_ENV_VAR
     else:
         configured, _ = read_route_prefix(path)
