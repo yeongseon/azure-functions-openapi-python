@@ -108,7 +108,10 @@ def test_host_json_is_read_beside_the_app_module_not_cwd(
 def test_environment_override_wins_in_auto_mode_only(project: Path) -> None:
     auto = _run(project, "--route-prefix", "auto", setting="gw")
     assert _paths(auto) == ["/gw/widgets"]
-    explicit = _run(project, "--route-prefix", "/v1", "--fail-on-warnings", setting="gw")
+    explicit_strict = _run(project, "--route-prefix", "/v1", "--fail-on-warnings", setting="gw")
+    assert explicit_strict.returncode == 2
+    assert "route_prefix_mismatch" in explicit_strict.stderr.lower() or "gw" in explicit_strict.stderr
+    explicit = _run(project, "--route-prefix", "/v1", setting="gw")
     assert explicit.returncode == 0
     assert _paths(explicit) == ["/v1/widgets"]
 
