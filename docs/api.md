@@ -166,6 +166,71 @@ returns HTML; the browser downloads JSON from the configured spec URL.
     route. The low-level functions in
     `azure_functions_openapi.spec` intentionally remain SDK-free registry compilers.
 
+## Registry lifetimes in tests
+
+The `@openapi` decorator and `register_openapi_metadata()` without a
+`registry` argument write to the process-wide default registry.
+`generate_openapi_spec()` without an app or registry reads that same state.
+Generating a spec does not clear the registered operations.
+
+Prefer a fresh `OpenAPIRegistry` when testing multiple independent specs in
+one process. Pass the same instance both when registering metadata and when
+generating the spec. For example, these registries can coexist without
+sharing operations:
+
+```python
+from azure_functions_openapi import (
+    OpenAPIRegistry,
+    generate_openapi_spec,
+    register_openapi_metadata,
+)
+
+first = OpenAPIRegistry()
+second = OpenAPIRegistry()
+
+register_openapi_metadata("/api/first", "get", registry=first)
+register_openapi_metadata("/api/second", "get", registry=second)
+
+first_spec = generate_openapi_spec(registry=first)
+second_spec = generate_openapi_spec(registry=second)
+
+assert set(first_spec["paths"]) == {"/api/first"}
+assert set(second_spec["paths"]) == {"/api/second"}
+```
+
+When a test exercises the default registry (including `@openapi`), use
+the public `clear_openapi_registry()` helper before registration and during
+cleanup. It clears the default entries and their diagnostics, not any
+private registry. Register the endpoints again after each reset; clearing
+the registry does not re-run decorators on functions that were already
+defined or imported.
+
+```python
+from azure_functions_openapi import (
+    clear_openapi_registry,
+    generate_openapi_spec,
+    register_openapi_metadata,
+)
+
+clear_openapi_registry()
+try:
+    register_openapi_metadata("/api/first", "get")
+    assert set(generate_openapi_spec()["paths"]) == {"/api/first"}
+
+    clear_openapi_registry()
+    register_openapi_metadata("/api/second", "get")
+    assert set(generate_openapi_spec()["paths"]) == {"/api/second"}
+finally:
+    clear_openapi_registry()
+```
+
+In pytest, the initial reset and the cleanup can be placed in a
+`yield` fixture around each test. The default is shared within the process,
+so prefer separate registries for concurrently running scenarios; resetting
+the default is intended for tests that own that state. Neither example
+needs a running Functions host, Azure credentials, or network access.
+
+
 ## Diagnostic lifetimes on a reused registry
 
 `scan_endpoint_metadata()` mutates its target registry and returns `None`.
