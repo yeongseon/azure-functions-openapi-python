@@ -267,8 +267,10 @@ def test_read_endpoint_hints_boolean_version_rejected() -> None:
 
 - Tests should complete in under 10 seconds on CI.
 - Avoid external network calls in tests -- mock Azure Functions SDK where needed.
-- The OpenAPI registry is a global singleton; reset it in test fixtures when testing
-  registration behavior.
+- The default OpenAPI registry is a process-wide singleton; reset it in test fixtures
+  when testing default registration behavior. For two independent specs in one
+  process, see [Registry lifetimes in tests](api.md#registry-lifetimes-in-tests)
+  for explicit registries and safe default cleanup.
 
 ## CI Integration
 
